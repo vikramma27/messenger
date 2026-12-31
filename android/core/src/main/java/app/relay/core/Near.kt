@@ -10,11 +10,11 @@ import kotlinx.serialization.Serializable
 
 /** A small sign between two people, see [Nears]. An older app leaves it out without a word. */
 @Serializable @SerialName("near")
-data class NearSign(val what: String, val at: Long, val on: Boolean = true, val target: String = "", val text: String = "", val kind: Int = 0) : Content
+data class NearSign(val what: String, val at: Long, val on: Boolean = true, val target: String = "", val text: String = "", val kind: Int = 0, /** With a patch: how many there are now between the two. */ val n: Int = 0) : Content
 
 /** What one of the two has turned on or said. Times of the one who said it; 0: not. [days]: in which half hours of which day they were here, a bit for each. */
 @Serializable
-data class NearSide(val greets: Boolean = false, val said: Long = 0, val support: Long = 0, val heard: Long = 0, val days: Map<Long, Long> = emptyMap())
+data class NearSide(val greets: Boolean = false, val said: Long = 0, val support: Long = 0, val heard: Long = 0, val days: Map<Long, Long> = emptyMap(), /** The thank-yous of the two may be counted. */ val counts: Boolean = true)
 
 /** A thank-you, sewn on: [kind] is its figure, see [Nears.PATCHES]. */
 @Serializable data class Patch(val id: String, val mine: Boolean, val kind: Int, val text: String = "", val at: Long = 0)
@@ -26,12 +26,16 @@ data class NearSide(val greets: Boolean = false, val said: Long = 0, val support
 @Serializable
 data class NearBook(
     val mine: NearSide = NearSide(), val theirs: NearSide = NearSide(), val morning: Int = 7 * 60, val night: Int = 22 * 60, val sentMorning: Long = 0, val sentNight: Long = 0,
-    val patches: List<Patch> = emptyList(), val promised: Map<String, Long> = emptyMap(),
+    val patches: List<Patch> = emptyList(), /** How many there were in all, also those that have left the list. */ val total: Int = 0, val promised: Map<String, Long> = emptyMap(),
+    /** At sunrise and at sunset instead; [morning] and [night] count where there is none. */ val sunMorning: Boolean = false, val sunNight: Boolean = false,
     /** One's own words for the two greetings; empty: the usual ones. */ val wordsMorning: String = "", val wordsNight: String = "",
 ) {
     /** They need support, and since when. It goes by itself after a day. */
     fun needs(side: NearSide, now: Long) = side.support.takeIf { it > 0 && now - it in -Engine.HOUR..Engine.DAY } ?: 0L
     val greeting get() = mine.greets && theirs.greets
+    /** Thank-yous of both together, never of one alone. */
+    val sewn get() = maxOf(total, patches.size)
+    val counting get() = mine.counts && theirs.counts
 }
 
 /**
@@ -71,26 +75,41 @@ class Nears internal constructor(private val e: Engine) {
         keep(chat, book(chat).copy(morning = morning, night = night)); after { e.emit(Event.Planned) }
     }
 
+    /** At sunrise, or at sunset, instead of at a time of the clock. It needs a [place]. */
+    suspend fun sun(chat: String, morning: Boolean, on: Boolean) = e.tx {
+        check(!on || kv(SUN).place() != null) { "place" }
+        keep(chat, book(chat).let { if (morning) it.copy(sunMorning = on) else it.copy(sunNight = on) }); after { e.emit(Event.Planned) }
+    }
+    private fun ByteArray?.place() = this?.let { runCatching { json.decodeFromString(SunPlace.serializer(), it.decodeToString()) }.getOrNull() }?.takeIf { it.sound }
+    fun placeFlow(): Flow<SunPlace?> = e.dao.kvFlow(SUN).map { it.place() }.distinctUntilChanged()
+    suspend fun place(): SunPlace? = e.tx { kv(SUN).place() }
+    /** For which place the sun counts, for all chats. A few kilometres more or less change nothing. */
+    suspend fun place(p: SunPlace) = e.tx {
+        require(p.sound) { "place" }; val x = p.coarse(); if (kv(SUN).place() == x) return@tx
+        put(Kv(SUN, json.encodeToString(SunPlace.serializer(), x).encodeToByteArray())); after { e.emit(Event.Planned) }
+    }
+
     suspend fun words(chat: String, morning: String, night: String) = e.tx { keep(chat, book(chat).copy(wordsMorning = morning.trim().take(TEXT), wordsNight = night.trim().take(TEXT))) }
 
     private fun Tx.books(): List<Pair<String, NearBook>> = kvStarting(KEY).map { it.k.removePrefix(KEY) to it.v.book() }.filter { (c, b) -> b.greeting && kv(SENDS + c) != null && contact(c)?.bond == Bond.FRIEND && chat(c)?.left == false }
 
     /** When the next greeting goes out, on the clock of this phone. Null: none does. */
     suspend fun next(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long? = e.tx {
-        books().flatMap { (_, b) -> listOf(true, false).map { m -> upcoming(b, m, now, zone) } }.minOrNull()
+        val p = kv(SUN).place(); books().flatMap { (_, b) -> listOf(true, false).map { m -> upcoming(b, m, now, zone, p) } }.minOrNull()
     }
-    private fun upcoming(b: NearBook, morning: Boolean, now: Long, zone: ZoneId): Long {
-        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toEpochDay(); val minute = if (morning) b.morning else b.night; val sent = if (morning) b.sentMorning else b.sentNight
-        val at = instant(today, minute, zone)
-        return if (sent < today && now < at + LATE) at else instant(today + 1, minute, zone)
+    private fun upcoming(b: NearBook, morning: Boolean, now: Long, zone: ZoneId, p: SunPlace?): Long {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toEpochDay(); val sent = if (morning) b.sentMorning else b.sentNight
+        val at = instant(today, minute(b, morning, today, zone, p), zone)
+        return if (sent < today && now < at + LATE) at else instant(today + 1, minute(b, morning, today + 1, zone, p), zone)
     }
     private fun instant(day: Long, minute: Int, zone: ZoneId) = Nudges.instant(Nudges.slot(day, minute), zone)
 
     /** Sends what is due. Who has already written this morning or this evening has said it themselves; what is more than an hour late is left out. */
     suspend fun due(now: Long, zone: ZoneId = ZoneId.systemDefault(), words: (morning: Boolean) -> String) {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toEpochDay()
-        for ((chat, morning) in e.tx { books().flatMap { (c, b) -> listOf(true, false).filter { m -> val at = instant(today, if (m) b.morning else b.night, zone); (if (m) b.sentMorning else b.sentNight) < today && now in at until at + LATE }.map { c to it } } }) {
-            val since = instant(today, if (morning) DAWN else DUSK, zone)
+        val p = place()
+        for ((chat, morning) in e.tx { books().flatMap { (c, b) -> listOf(true, false).filter { m -> val at = instant(today, minute(b, m, today, zone, p), zone); (if (m) b.sentMorning else b.sentNight) < today && now in at until at + LATE }.map { c to it } } }) {
+            val since = instant(today, if (morning) DAWN else minOf(DUSK, maxOf(0, minute(of(chat), false, today, zone, p) - 120)), zone) // in winter the evening begins before six
             // First written down, then sent: a phone that goes out in between says it not at all instead of twice.
             val go = e.tx {
                 val b = book(chat); keep(chat, if (morning) b.copy(sentMorning = today) else b.copy(sentNight = today))
@@ -136,7 +155,12 @@ class Nears internal constructor(private val e: Engine) {
         require(kind in PATCHES) { "patch" }
         val c = pair(chat); val b = book(chat); check(b.patches.count { it.mine && e.now() - it.at < Engine.DAY } < A_DAY) { "patches_a_day" }
         val p = Patch(newId(), true, kind, text.trim().take(TEXT), later(b.mine))
-        keep(chat, b.copy(mine = b.mine.copy(said = p.at), patches = (b.patches + p).takeLast(MANY))); tell(c, NearSign(PATCH, p.at, target = p.id, text = p.text, kind = kind))
+        val n = (b.sewn + 1).coerceAtMost(MOST)
+        keep(chat, b.copy(mine = b.mine.copy(said = p.at), patches = (b.patches + p).takeLast(MANY), total = n)); tell(c, NearSign(PATCH, p.at, target = p.id, text = p.text, kind = kind, n = n))
+    }
+    /** Whether the two see how many there are. One no is enough for both. */
+    suspend fun count(chat: String, on: Boolean) = e.tx {
+        val c = pair(chat); val b = book(chat); val t = later(b.mine); keep(chat, b.copy(mine = b.mine.copy(counts = on, said = t))); tell(c, NearSign(COUNT, t, on))
     }
 
     // ---- a time that suits both
@@ -164,6 +188,7 @@ class Nears internal constructor(private val e: Engine) {
         fun with(x: NearSide) = if (mine) b.copy(mine = x) else b.copy(theirs = x)
         when (s.what) {
             GREETS -> if (at > side.said) { if (mine) dropKv(SENDS + chat); keep(chat, with(side.copy(greets = s.on, said = at))); after { e.emit(Event.Planned) } }
+            COUNT -> if (at > side.said) keep(chat, with(side.copy(counts = s.on, said = at)))
             SUPPORT -> if (at > side.said) {
                 val y = with(side.copy(support = if (s.on) at else 0, said = at)); keep(chat, if (mine) y.copy(theirs = y.theirs.copy(heard = 0)) else y.copy(mine = y.mine.copy(heard = 0))); refresh(chat)
                 if (!mine) after { e.emit(Event.Support(chat, s.on)) }
@@ -177,7 +202,7 @@ class Nears internal constructor(private val e: Engine) {
                 if (at > was) keep(chat, b.copy(promised = if (s.on) (b.promised + (m.guid to at)).newest() else b.promised - m.guid))
             }
             PATCH -> if (s.kind in PATCHES && Inbox.OWN_FORM.matches(s.target) && b.patches.none { it.id == s.target } && b.patches.count { it.mine == mine && at - it.at in 0 until Engine.DAY } < A_DAY) {
-                val p = Patch(s.target, mine, s.kind, s.text.take(TEXT), at); keep(chat, b.copy(patches = (b.patches + p).sortedBy { it.at }.takeLast(MANY))); refresh(chat)
+                val p = Patch(s.target, mine, s.kind, s.text.take(TEXT), at); keep(chat, b.copy(patches = (b.patches + p).sortedBy { it.at }.takeLast(MANY), total = maxOf(b.sewn + 1, s.n).coerceAtMost(MOST))); refresh(chat) // whoever deleted the chat once takes over the number of the other one
                 if (!mine) after { e.emit(Event.Patched(chat, p)) }
             }
         }
@@ -185,11 +210,15 @@ class Nears internal constructor(private val e: Engine) {
     internal fun Tx.leave(chat: String) { dropKv(KEY + chat); dropKv(SENDS + chat) }
 
     companion object {
+        /** For which place the sun is worked out. */
+        const val SUN = "sunPlace"
+        /** At which minute of [day] a greeting goes out: with the sun where that is chosen and it rises or sets there, else by the clock. */
+        fun minute(b: NearBook, morning: Boolean, day: Long, zone: ZoneId, p: SunPlace?): Int = (if ((if (morning) b.sunMorning else b.sunNight) && p != null) Sun.minute(morning, day, zone, p) else null) ?: if (morning) b.morning else b.night
         const val KEY = "near/"; const val SENDS = "greets/"
-        const val GREETS = "greets"; const val SUPPORT = "support"; const val HERE = "here"; const val LATER = "later"; const val PATCH = "patch"
+        const val GREETS = "greets"; const val SUPPORT = "support"; const val HERE = "here"; const val LATER = "later"; const val PATCH = "patch"; const val COUNT = "count"
         const val GREETING = "greeting"; const val MORNING = "morning"; const val NIGHT = "night"
         const val DAWN = 4 * 60; const val NOON = 12 * 60; const val DUSK = 18 * 60
-        const val TEXT = 80; const val A_DAY = 10; const val MANY = 200; const val PROMISES = 40; const val WINDOW = 14L
+        const val TEXT = 80; const val A_DAY = 10; const val MANY = 200; const val MOST = 99_999; const val PROMISES = 40; const val WINDOW = 14L
         val PATCHES = 0..5
         private const val LATE = Engine.HOUR
 

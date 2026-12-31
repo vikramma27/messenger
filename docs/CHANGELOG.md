@@ -14,6 +14,20 @@ Countdowns: a cord with a knot for each day, for two, for a group or for yoursel
 
 A small garden, under Play, then Worlds: plants, grazers and hunters live there by themselves, with day and night, seasons, rain and wind. What they are born with changes a little from parent to child. You can reach in with your finger, follow and name an animal, read the diary, and send a garden to a chat: whoever grows it begins with the same. Nothing runs while it is closed.
 
+When Blomp is full, new photos and files go on in your Google Drive, if you keep the chats there too. The page of the copy says how much lies where, and a new phone finds each file at its place. The last gigabyte of the Drive stays free for your mail.
+
+"Online and last seen" can be chosen: my contacts or nobody, and for single people always or never, in the settings or on their page. It counts both ways, and the service is never told of whom you leave out.
+
+Good morning can go out at sunrise and good night at sunset. The phone works the times out itself, for a city that you choose or for about where it is, and the place never leaves it.
+
+Thank-you patches are counted, for the two together: a cloth on the loom grows with each, from a ribbon to a sail. Who gave how many is not said, and one no is enough to switch it off for both.
+
+Hushword alone, with its four words, now shows green, yellow and grey, on the cloth, on the keys and at the end. The knot and the ring stay, for eyes that do not tell the colours apart. With others, colour still says who found a letter.
+
+Hushword gets five new words every week by itself, from the words that were checked and wait. That lasts about four years.
+
+Phones of Xiaomi, Samsung, Oppo, OnePlus, Vivo, Motorola, Nokia, Tecno and their sisters stop apps by rules of their own. Under Settings, Connection, the app now says for the phone it is on which switches to set, and opens their pages.
+
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.
 
 Shapes of sound: a voice message, a song or the room becomes a picture that moves, in six looks and your own colours. A finger stirs it. Up to thirty seconds become a video with the sound, made on the phone. Nothing flashes, and there is a calm way.

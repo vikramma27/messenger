@@ -204,7 +204,7 @@ fun callWords(c: CallNote, mine: Boolean): String {
     }
 }
 
-fun gameName(kind: String) = when (kind) { "ludo" -> "Homeward"; "vannam" -> "Shades"; "santhai" -> "Bazaar"; "words" -> "Hushword"; "beads" -> "Beadfall"; "carrom" -> "Rosewood"; "pairs" -> "Twofold"; "boxes" -> "Hemline"; else -> "Game" }
+fun gameName(kind: String) = when (kind) { "ludo" -> "Homeward"; "vannam" -> "Shades"; "words" -> "Hushword"; "beads" -> "Beadfall"; "carrom" -> "Rosewood"; "pairs" -> "Twofold"; "boxes" -> "Hemline"; else -> "Game" }
 
 /** Lines the app writes into a chat. [name] turns an account id into "You" or a name. */
 fun noticeWords(n: Notice, name: (String) -> String): String {
@@ -296,6 +296,7 @@ fun notLoaded(why: String?, place: String = ""): String = when (why) {
     app.relay.core.LoadTrouble.OFFLINE -> "No connection. Tap it again once you are online."
     app.relay.core.LoadTrouble.GONE -> "No phone in this chat has this file any more."
     app.relay.core.LoadTrouble.CLOUD -> if (place.isNotEmpty()) "It lies in your $place, and that does not take the name or the password any more. Type them again under Backup and recovery." else "It lies in your Google Drive, and Google asks you to allow this app its folder there again. You find that under Backup and recovery."
+    app.relay.core.LoadTrouble.BEYOND -> notLoaded(app.relay.core.LoadTrouble.CLOUD)
     app.relay.core.LoadTrouble.DAMAGED -> "It arrived damaged. Tap it to try again."
     app.relay.core.LoadTrouble.PHONE -> "Something on this phone went wrong. Tap it to try again."
     else -> "The file could not be loaded. Tap it to try again."

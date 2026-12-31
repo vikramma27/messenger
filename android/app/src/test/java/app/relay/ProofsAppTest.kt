@@ -142,7 +142,7 @@ class ProofsAppTest {
         rule.work { b.e.chats.hereIAm(listOf(me)) }
         rule.see("Online")
         go(Page.Settings("privacy"))
-        rule.tap("Online and last seen")
+        rule.tap("Online and last seen"); rule.tap("Nobody"); go(Page.Settings("privacy")); rule.see("Nobody.")
         rule.tap("Typing")
         waitFor("both off") { !e.settings.value.presence && !e.settings.value.typing }
         talk()

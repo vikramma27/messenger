@@ -632,7 +632,21 @@ class Chats internal constructor(private val e: Engine) {
     /** Asks a contact's phone whether it is there, and says that this one is. */
     fun hereIAm(who: Collection<String>, online: Boolean = true) {
         val to = synchronized(told) { if (online) { told += who; who } else (told + who).also { told.clear() } }
-        if (e.settings.value.presence) e.whisper(to, Presence(online, if (online) 0 else e.now()))
+        tellHere(to, Presence(online, if (online) 0 else e.now()))
+    }
+
+    private fun tellHere(to: Collection<String>, body: Presence) {
+        val s = e.settings.value
+        val may = to.filter { s.shows(it, true) }.ifEmpty { return }
+        e.scope.launch { e.tx { may.filter { s.shows(it, contact(it)?.bond == Bond.FRIEND) } }.let { if (it.isNotEmpty()) e.whisper(it, body) } }
+    }
+
+    /** Another choice of who sees it, while somebody looks: whoever may not any more sees this person go at once, whoever may now sees them come. */
+    internal suspend fun sightChanged(was: Settings, now: Settings) {
+        val who = synchronized(told) { told.toList() }
+        val (gone, come) = e.tx { who.map { Triple(it, was.shows(it, contact(it)?.bond == Bond.FRIEND), now.shows(it, contact(it)?.bond == Bond.FRIEND)) } }.let { all -> all.filter { it.second && !it.third }.map { it.first } to all.filter { !it.second && it.third }.map { it.first } }
+        if (gone.isNotEmpty()) e.whisper(gone, Presence(false, e.now()))
+        if (come.isNotEmpty() && e.watched.value) e.whisper(come, Presence(true))
     }
 
     /** Who was told since the person came. What is said before a connection stands is lost, and a break wipes what this phone knew of them. */
@@ -649,7 +663,7 @@ class Chats internal constructor(private val e: Engine) {
 
     /** At most one answer in five seconds. Who asks again sooner had a break and forgot the last one: theirs comes when the time is over. */
     internal fun answerPresence(who: String): Unit = synchronized(answered) {
-        if (!e.settings.value.presence) return
+        if (!e.settings.value.showsAny || e.settings.value.presenceOf[who] == false) return
         val t = e.now()
         val wait = (answered[who] ?: 0) + 5_000 - t
         if (wait in 1..5_000) {
@@ -657,7 +671,7 @@ class Chats internal constructor(private val e: Engine) {
             return
         }
         answered[who] = t
-        e.whisper(listOf(who), Presence(true, t)) // "seen" is set: this is an answer and needs none itself
+        tellHere(listOf(who), Presence(true, t)) // "seen" is set: this is an answer and needs none itself
     }
 
     // ---- chat settings

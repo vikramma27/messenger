@@ -79,10 +79,10 @@ class Space internal constructor(private val e: Engine) {
 
     /**
      * Brings back what lies only in the cloud, before the person takes it away there. [free]: bytes that are free on this phone. Returns
-     * how many could not be had. Throws when there is not enough room.
+     * how many could not be had. Throws when there is not enough room. [first], [second]: from which of the two places.
      */
-    suspend fun bringBack(free: Long, going: (left: Int) -> Unit = {}): Int {
-        val all = e.attic.onlyThere()
+    suspend fun bringBack(free: Long, first: Boolean = true, second: Boolean = true, going: (left: Int) -> Unit = {}): Int {
+        val all = e.attic.onlyThere(first, second)
         if (all.sumOf { it.size } > free - SPARE) throw IOException("no_space")
         var left = all.size; var not = 0
         for (f in all) { going(left--); if (e.media.fetch(f.id) != FileState.READY) not++ }

@@ -10,11 +10,15 @@ import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.befriend
 import app.relay.core.SendState
+import app.relay.core.SunPlace
 import app.relay.core.join
 import app.relay.core.until
 import app.relay.ui.Page
+import app.relay.ui.clothWords
 import app.relay.ui.greetingWords
 import org.junit.After
+import androidx.compose.ui.test.performScrollTo
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -72,6 +76,32 @@ class NearAppTest {
         rule.work { e.nears.due(day.atTime(7, 5).atZone(zone).toInstant().toEpochMilli(), zone) { greetingWords(it, "en") } }; rule.see("Rise and shine")
     }
 
+    private fun together() { rule.work { e.nears.greet(b.id, true); b.e.nears.greet(app.phone.id, true) }; rule.holds("both") { mine().greeting } }
+
+    @Test fun theGreetingGoesWithTheSunOfACity() {
+        together(); go(Page.Near(b.id)); rule.tap("Good morning at"); rule.see("A time of the clock"); rule.shot("points-3-when"); rule.tap("Sunrise"); rule.see("Whose sun?"); rule.shot("points-3-place"); assertEquals(emptyList<String>(), rule.stumbles())
+        rule.write("A city", "Tromso"); rule.tap("Tromso"); rule.holds("chosen") { mine().sunMorning && rule.work { e.nears.place()?.name } == "Tromso" }; rule.see("Sunrise"); rule.see("Sun of")
+        rule.tap("Sun of"); rule.write("A city", "nowhere"); rule.see("Not in the list."); rule.write("A city", "Chenn"); rule.tap("Chennai"); rule.holds("changed") { rule.work { e.nears.place()?.name } == "Chennai" }
+        rule.tap("Good night at"); rule.tap("Sunset"); rule.holds("both with the sun") { mine().run { sunMorning && sunNight } }; rule.see("Sunset"); rule.shot("points-3-far")
+        rule.tap("Good morning at"); rule.tap("A time of the clock"); rule.see("Choose"); assertTrue("until another time is chosen, the sun stays", mine().sunMorning)
+    }
+
+    @Test fun theTimesOfTheSunStandOnThePage() {
+        val before = java.util.TimeZone.getDefault(); java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Kolkata"))
+        try {
+            rule.work { e.nears.place(SunPlace(13.1, 80.3, "Chennai")); e.nears.sun(b.id, true, true); e.nears.sun(b.id, false, true) }; together(); go(Page.Near(b.id))
+            rule.see("Sunrise"); rule.see("Sunset"); assertFalse(rule.words(), "far from the clock" in rule.words()); rule.shot("points-3-sun")
+        } finally { java.util.TimeZone.setDefault(before) }
+    }
+
+    @Test fun whereThePhoneIsOnlyAfterAYes() {
+        together(); go(Page.Near(b.id)); rule.tap("Good night at"); rule.tap("Sunset"); rule.tap("About where this phone is")
+        rule.holds("Android asks, for the rough place only") { org.robolectric.Shadows.shadowOf(rule.activity).lastRequestedPermission?.requestedPermissions?.toList() == listOf(android.Manifest.permission.ACCESS_COARSE_LOCATION) }
+        assertTrue("nothing is chosen before a yes", !mine().sunNight && rule.work { e.nears.place() } == null)
+    }
+
+    @org.robolectric.annotation.Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theSunOnTheNarrowestPhone() { rule.work { e.nears.place(SunPlace(-89.0, 0.0, "South Pole")); e.nears.sun(b.id, true, true); e.save { it.copy(textScale = 1.6f) } }; together(); go(Page.Near(b.id)); rule.see("Sunrise."); rule.shot("points-3-narrow"); assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked()) }
+
     @Test fun anAnswerIsPutOffAndTheOtherOneSeesIt() {
         val g = rule.work { b.e.chats.send(app.phone.id, "Shall we take the early train?") }; go(Page.Talk(b.id)); press("Shall we take the early train?"); rule.tap("I answer later")
         rule.see("You answer later"); rule.shot("near-6-later"); rule.holds("the other phone knows") { g in theirs().promised }
@@ -84,6 +114,20 @@ class NearAppTest {
         rule.see("For the long call"); rule.holds("arrived") { theirs().patches.singleOrNull()?.text == "For the long call" }
         home(); rule.work { b.e.nears.thank(app.phone.id, 5, "") }; rule.holds("told") { "Host sewed on a thank-you" in titles() }
         go(Page.Near(b.id)); rule.see("Proud of you"); rule.see("From Host"); rule.shot("near-8-cloth"); val x = rule.stumbles(); assertTrue(x.joinToString(), x.isEmpty())
+    }
+
+    /** The cloth lies far down on the page. */
+    private fun loom() { rule.see("Count them together").performScrollTo(); rule.waitForIdle() }
+
+    @Test fun theClothOfTheTwoGrows() {
+        rule.work { repeat(4) { e.nears.thank(b.id, it, "") } }; go(Page.Near(b.id)); rule.see("4 thank-yous between you"); rule.see("1 more thank-you and it is a ribbon."); loom(); rule.shot("points-4-four")
+        rule.work { until("they came") { b.e.nears.of(app.phone.id).sewn == 4 }; b.e.nears.thank(app.phone.id, 2, "For the soup") }; rule.see("5 thank-yous between you"); rule.see("It has just become a ribbon."); loom(); rule.shot("points-4-ribbon"); assertEquals(emptyList<String>(), rule.crooked())
+        rule.work { b.e.nears.count(app.phone.id, false) }; rule.see("Host does not want it"); rule.gone("5 thank-yous between you"); loom(); rule.shot("points-4-off")
+        rule.work { b.e.nears.count(app.phone.id, true) }; rule.see("5 thank-yous between you"); rule.tap("Count them together"); rule.holds("off for both") { !theirs().theirs.counts }; rule.see("Off for both of you")
+    }
+    @org.robolectric.annotation.Config(qualifiers = "w320dp-h568dp-night-xhdpi") @Test fun theClothOnTheNarrowestPhone() { rule.work { repeat(7) { e.nears.thank(b.id, it % 6, "") }; e.save { it.copy(textScale = 1.6f) } }; go(Page.Near(b.id)); rule.see("7 thank-yous between you"); loom(); rule.shot("points-4-narrow"); assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked()) }
+    @Test fun theClothHasWordsForEveryNumber() {
+        assertEquals("The loom is set up. 5 more thank-yous and it is a ribbon.", clothWords(0)); assertEquals("The first threads are in. 4 more thank-yous and it is a ribbon.", clothWords(1)); assertEquals("It is a scarf by now. 1 more thank-you and it is a shawl.", clothWords(49)); assertEquals("It is a sky of cloth by now.", clothWords(5_000))
     }
 
     @Test fun aQuestionAskedBeforeLeadsThere() {

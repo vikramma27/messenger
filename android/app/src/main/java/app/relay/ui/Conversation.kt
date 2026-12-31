@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import app.relay.core.shows
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalDensity
@@ -485,7 +486,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
         away -> OTHER_CALL
         group && x.chat.left -> OUT
         group -> plural(members.size, "member") + (if (x.chat.until > 0) " · until ${moment(context, x.chat.until)}" else "") + " · Encrypted" // what matters most first: on a narrow phone the end is cut
-        else -> (if (s.presence) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
+        else -> (if (s.shows(x.chat.id, x.contact?.bond == Bond.FRIEND)) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
     }
     val width = LocalConfiguration.current.screenWidthDp
     var cut by remember(status, width) { mutableStateOf(false) } // then only how many there are, instead of half a word; and of "Last here at 5:41 PM" the time, which is what one looks for

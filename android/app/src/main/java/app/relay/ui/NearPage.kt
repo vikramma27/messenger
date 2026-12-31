@@ -231,6 +231,7 @@ fun NearPage(chat: String) {
     val near = rememberNear(chat); val b = near.value; val now = a.engine.now(); val dye = dyeOf(chat)
     val s by a.engine.settings.collectAsStateWithLifecycle()
     var asks by rememberSaveable { mutableStateOf("") }
+    val sun = rememberSun(b.sunMorning || b.sunNight)
     val opened = remember { now }
     Hall("Between you two", R.drawable.ic_favorite, dye, { nav.back() }, note = name) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(top = HEM_ROOM - 8.dp, bottom = 32.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
@@ -248,8 +249,9 @@ fun NearPage(chat: String) {
             Card {
                 Toggle("Good morning and good night", greetsWords(b, name), b.mine.greets, icon = R.drawable.ic_dark_mode) { on -> a.run { engine.nears.greet(chat, on); Timers.plan(c, engine) } }
                 if (b.mine.greets) {
-                    Line(); Item("Good morning at", minuteWords(c, b.morning), R.drawable.ic_schedule) { asks = "morning" }
-                    Line(); Item("Good night at", minuteWords(c, b.night), R.drawable.ic_schedule) { asks = "night" }
+                    Line(); Item("Good morning at", greetWhen(b, true, sun), R.drawable.ic_schedule) { asks = "morning" }
+                    Line(); Item("Good night at", greetWhen(b, false, sun), R.drawable.ic_schedule) { asks = "night" }
+                    if (b.sunMorning || b.sunNight) { Line(); Item("Sun of", sunPlaceWords(sun), R.drawable.ic_location_on) { asks = "sun" } }
                     Line(); Item("Your words", listOf(true, false).joinToString(" · ") { m -> (if (m) b.wordsMorning else b.wordsNight).ifEmpty { greetingWords(m, s.aiLanguage) } }, R.drawable.ic_edit) { asks = "words" }
                 }
             }
@@ -261,15 +263,19 @@ fun NearPage(chat: String) {
             Card { val (t, n) = suitsWords(b, LocalDate.now().toEpochDay()) { minuteWords(c, it) }; Item(t, n, R.drawable.ic_call) }
             Section("Thank-you patches")
             Card {
-                if (b.patches.isEmpty()) Say("For something $name did. Each one is sewn onto a cloth that you both see. Nobody counts them.", Type.body, Modifier.padding(16.dp), Ui.c.text2)
+                if (b.patches.isEmpty()) Say("For something $name did. Each one is sewn onto a cloth that you both see.", Type.body, Modifier.padding(16.dp), Ui.c.text2)
                 else FlowRow(Modifier.padding(12.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(12.dp)) { b.patches.asReversed().forEach { p -> androidx.compose.runtime.key(p.id) { PatchTile(p, name, p.at >= opened) } } }
+                ThankCloth(b, name) { on -> a.run { engine.nears.count(chat, on) } }
                 Button("Sew on a thank-you", Modifier.fillMaxWidth().padding(16.dp), Btn.TONAL, icon = R.drawable.ic_add) { asks = "patch" }
             }
         }
     }
     when (asks) {
-        "morning" -> ClockSheet("Good morning at", b.morning, { asks = "" }) { t -> asks = ""; if (t in Nears.DAWN until Nears.NOON) a.run { engine.nears.hours(chat, t, engine.nears.of(chat).night); Timers.plan(c, engine) } else a.say("Between ${minuteWords(c, Nears.DAWN)} and noon, please.") }
-        "night" -> ClockSheet("Good night at", b.night, { asks = "" }) { t -> asks = ""; if (t >= Nears.DUSK) a.run { engine.nears.hours(chat, engine.nears.of(chat).morning, t); Timers.plan(c, engine) } else a.say("Between ${minuteWords(c, Nears.DUSK)} and midnight, please.") }
+        "morning" -> GreetWhen(chat, b, true, sun, { asks = "" }) { asks = "morning-clock" }
+        "night" -> GreetWhen(chat, b, false, sun, { asks = "" }) { asks = "night-clock" }
+        "sun" -> SunPlaceSheet({ asks = "" }) { asks = "" }
+        "morning-clock" -> ClockSheet("Good morning at", b.morning, { asks = "" }) { t -> asks = ""; if (t in Nears.DAWN until Nears.NOON) a.run { engine.nears.hours(chat, t, engine.nears.of(chat).night); engine.nears.sun(chat, true, false); Timers.plan(c, engine) } else a.say("Between ${minuteWords(c, Nears.DAWN)} and noon, please.") }
+        "night-clock" -> ClockSheet("Good night at", b.night, { asks = "" }) { t -> asks = ""; if (t >= Nears.DUSK) a.run { engine.nears.hours(chat, engine.nears.of(chat).morning, t); engine.nears.sun(chat, false, false); Timers.plan(c, engine) } else a.say("Between ${minuteWords(c, Nears.DUSK)} and midnight, please.") }
         "words" -> GreetingSheet(chat, b, s.aiLanguage) { asks = "" }
         "patch" -> PatchSheet(chat, name) { asks = "" }
     }

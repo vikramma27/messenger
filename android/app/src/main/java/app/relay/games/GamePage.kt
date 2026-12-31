@@ -290,7 +290,7 @@ fun GamePage(room: String, secret: String) {
                 t == null && closed != null -> Empty("This table is closed", "It was closed or left while this phone was away. $CLOSES", action = "Back") { tables.forget(room); nav.back() }
                 t == null && why != null -> Empty("This table is not open", why)
                 t == null -> Skeleton(4)
-                t.kind == "santhai" -> Empty("This game is no longer part of the app", "Bazaar was taken out. The other games are on the Play page.")
+                t.kind == "santhai" -> Empty("This game is no longer part of the app", "It was taken out, so this old table cannot be opened. The other games are on the Play page.") // tables from before may still lie on a phone
                 t.kind !in gameKinds -> Empty("Unknown game", "This table is for a game this app does not know yet. Update the app to play it.")
                 // The start is one movement: the lobby steps back and the board comes forward in its place.
                 else -> AnimatedContent(t.status == "lobby", transitionSpec = {
@@ -845,7 +845,7 @@ internal val aloneRules = listOf(
     "Four everyday words are hidden, of four, five or six letters. They come one after the other: when one is done, you see it and what it brought, and a moment later the next one begins by itself.",
     "You have eight guesses for each word. The last two are extra time: the word can still be found there, but it brings no points of its own.",
     "A letter that is in the word brings 1 point, a letter in its place 2, and the whole word 5 more. A letter the word has twice counts twice.",
-    "A full square with a closed knot: in its place. A ring: in the word, but somewhere else. Bare paper: not in the word.",
+    "Green, with a closed knot: in its place. Yellow, with an open ring: in the word, but somewhere else. Grey, with neither: not in the word. The keys take the same colours.",
     "A word that is not in the list costs nothing, and neither does one that you tried there already. The small cloths show the way through the game: touch one that is done to look at it again.",
     "You win with all four words, each found within six guesses.",
 )

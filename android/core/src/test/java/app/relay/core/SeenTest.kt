@@ -153,4 +153,73 @@ class SeenTest {
         until("hidden with the rest") { !a.hearsCall(b) }
         assertFalse(b.hearsCall(a))
     }
+
+    /** Who may see it is chosen for single people: the others go on as before, and the service tells the left out neither later. */
+    @Test fun oneOfThemIsLeftOut() = runBlocking {
+        val (a, b) = pair(); val c = person("Player"); befriend(b, c)
+        b.e.save { it.copy(presenceOf = mapOf(a.id to false)) }
+        a.opens(b); c.opens(b); b.opens()
+        until("the other one sees it") { c.sees(b) }
+        b.closes(); until("and sees them go") { !c.sees(b) && c.lastOf(b) > 0 }
+        delay(1_000)
+        assertFalse(a.sees(b)); assertEquals("nothing came to the one left out", 0L, a.lastOf(b))
+        // Another line, so that only the service can answer.
+        a.closes(); a.e.wanted.value = false; until("off") { a.e.online.value == Online.OFF }
+        a.opens(b); a.e.wanted.value = true; until("back") { a.e.online.value == Online.ON }
+        delay(1_500)
+        assertEquals("nor from the service", 0L, a.lastOf(b))
+    }
+
+    @Test fun nobodyButOne() = runBlocking {
+        val (a, b) = pair(); val c = person("Player"); befriend(b, c)
+        b.e.save { it.copy(presence = false, presenceOf = mapOf(a.id to true)) }
+        a.opens(b); c.opens(b); b.opens()
+        until("the one sees it") { a.sees(b) }
+        b.closes(); until("and when it was") { !a.sees(b) && a.lastOf(b) > 0 }
+        delay(1_000)
+        assertFalse(c.sees(b)); assertEquals(0L, c.lastOf(b))
+    }
+
+    /** The choice counts at once, both ways round, while the app stays open. */
+    @Test fun anotherChoiceCountsAtOnce() = runBlocking {
+        val (a, b) = pair()
+        a.opens(b); b.opens(); until("there") { a.sees(b) }
+        b.e.save { it.copy(presenceOf = mapOf(a.id to false)) }
+        until("gone for this one at once") { !a.sees(b) }
+        a.e.chats.hereIAm(listOf(b.id)); delay(1_500)
+        assertFalse("and no answer to who asks", a.sees(b))
+        b.e.save { it.copy(presenceOf = emptyMap()) }
+        until("back at once") { a.sees(b) }
+    }
+
+    /** Two in one group who are not connected: neither tells the other, and the contact in the same group hears it. */
+    @Test fun aStrangerInTheGroup() = runBlocking {
+        val (a, b) = pair(); val c = person("Player"); befriend(a, c)
+        val g = a.e.chats.createGroup("Circle", listOf(b.id, c.id)); until("the group") { listOf(b, c).all { it.e.dao.chat(g) != null } }
+        b.e.chats.send(g, "One"); c.e.chats.send(g, "Two"); until("they know each other's phones") { b.text(g).any { it.body == "Two" } && c.text(g).any { it.body == "One" } }
+        c.e.look(true); b.e.look(true)
+        a.e.look(true); val before = b.e.hints
+        b.e.chats.hereIAm(listOf(c.id)); delay(2_000)
+        assertEquals("nothing leaves the phone for somebody who is no contact", before, b.e.hints); assertFalse(c.sees(b))
+        b.e.chats.hereIAm(listOf(a.id, c.id)); until("the contact") { a.sees(b) }
+        assertFalse("not connected", c.sees(b))
+    }
+
+    /** "On another call" follows the same choice. */
+    @Test fun theLeftOutHearOfNoCall() = runBlocking {
+        val (a, b) = pair(); val c = person("Player"); befriend(b, c)
+        b.e.save { it.copy(inCall = true, presenceOf = mapOf(a.id to false)) }
+        a.opens(b); c.opens(b); b.opens(); until("the other one sees it") { c.sees(b) }
+        b.e.calling.value = true
+        until("heard") { c.hearsCall(b) }
+        delay(1_000); assertFalse(a.hearsCall(b))
+    }
+
+    @Test fun theRuleOfSight() {
+        val s = Settings()
+        assertTrue(!s.shows("x", false) && s.shows("x", true) && s.showsAny)
+        assertTrue(s.copy(presence = false).run { !shows("x", true) && !showsAny })
+        assertTrue(s.copy(presence = false, presenceOf = mapOf("x" to true, "y" to false)).run { shows("x", false) && !shows("y", true) && showsAny })
+        assertFalse(s.copy(presenceOf = mapOf("x" to false)).shows("x", true))
+    }
 }

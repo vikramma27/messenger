@@ -116,6 +116,7 @@ class Attics(
         next = null
         if (n.way?.place == Way.BLOMP) { coming.forget(); e.save { it.copy(atticComing = 0) }; seen(e) }
         else e.save { it.copy(atticBeside = false, atticBesideAsked = false, atticBesideLast = 0, atticBesideError = "") } // only beside Blomp are the chats kept twice
+        if (n.way?.place != Way.BLOMP) e.attic.forgetSecond()
     }
 
     /** The person goes to Blomp's page now, to open an account with this address and this password. */
@@ -151,6 +152,9 @@ class Attics(
     /** Whether the person can keep the chats at two places: the copy lies at Blomp, and this phone has Google. */
     fun second(s: Settings) = s.attic && s.atticPlace == Way.BLOMP && grant.possible
 
+    /** Where photos and files go on when Blomp is full, and where those lie that went there. Whoever is not allowed there hears it at the first question. */
+    fun beyond(s: Settings): Shelf? = if (s.atticPlace == Way.BLOMP && grant.possible) google else null
+
     /** From now on the chats go to Google as well; the person allowed it. What another phone or account keeps there is not touched unless [take]: then it is said here, and nothing has changed. */
     suspend fun beside(e: Engine, take: Boolean = false): Attic.Found? {
         val there = e.attic.look(google)
@@ -168,17 +172,20 @@ class Attics(
 
     suspend fun besideNow(e: Engine) = twice(e)
 
-    /** The person does not want the chats at Google any more. When Google does not let the app in, there is nothing it could take away: then only nothing new goes there. */
-    suspend fun stopBeside(e: Engine) {
-        try { endBeside(e) } catch (x: ShelfTrouble) { if (x.why != ShelfTrouble.Why.ASK) throw x }
+    /**
+     * The person does not want the chats at Google any more. When Google does not let the app in, there is nothing it could take away: then only
+     * nothing new goes there. Throws [Attic.OnlyThere] when photos or files lie nowhere else, unless they are [lost] with the knowledge of the person.
+     */
+    suspend fun stopBeside(e: Engine, lost: Boolean = false) {
+        try { endBeside(e, lost) } catch (x: ShelfTrouble) { if (x.why != ShelfTrouble.Why.ASK) throw x }
         e.save { it.copy(atticBeside = false, atticBesideAsked = true, atticBesideLast = 0, atticBesideError = "") }
     }
 
     /** Takes the chats away there and gives Google its permission back. */
-    suspend fun endBeside(e: Engine) {
+    suspend fun endBeside(e: Engine, lost: Boolean = false) {
         val s = e.settings.value
-        if (!s.atticBeside || s.atticPlace.isEmpty()) return
-        e.attic.endBeside(google)
+        if (s.atticPlace.isEmpty() || !s.atticBeside && (e.attic.cloud().first()?.over ?: 0) == 0) return
+        e.attic.endBeside(google, lost)
         val mail = try { (google as? Drive)?.owner()?.mail } catch (_: IOException) { null }
         if (!mail.isNullOrEmpty()) try { grant.giveBack(mail) } catch (_: IOException) { /* it opens an empty folder */ }
     }
@@ -197,7 +204,7 @@ class Attics(
     suspend fun part(e: Engine) {
         if (e.settings.value.atticPlace.isEmpty()) return
         ways.forget(); tidy(null)
-        e.attic.forget()
+        e.attic.forget(); e.attic.forgetSecond()
         e.save { it.copy(atticPlace = "", atticMail = "", atticBeside = false, atticBesideAsked = false, atticBesideLast = 0, atticBesideError = "") }
     }
 
@@ -221,9 +228,9 @@ class Attics(
     /** What is old enough leaves this phone, if the person chose that and its copy there is whole. What cannot be asked now stays until the next time. */
     suspend fun clear(e: Engine, more: () -> Boolean = { true }): Space.Freed = try { e.space.byItself(shelf, more) } catch (x: IOException) { Diary.note(Diary.Kind.WILL_RETRY, x); Space.Freed(0, 0) }
 
-    /** One quiet notification when the Drive is nearly full, and again only after there was more room in between. */
+    /** One quiet notification when the Drive is nearly full and nothing goes on elsewhere, and again only after there was more room in between. */
     suspend fun full(e: Engine) {
-        val full = e.attic.cloud().first()?.let { Space.nearly(it.used, it.all) } == true
+        val full = e.attic.cloud().first()?.let { Space.nearly(it.used, it.all) && (it.full || !e.settings.value.atticBeside) } == true
         if (full == e.settings.value.atticFull) return
         e.save { it.copy(atticFull = full) }
         if (full) app.graph.notifier.let { it.show("drive", it.drive(cloudName(e.settings.value.atticPlace))) }

@@ -88,7 +88,7 @@ import kotlinx.coroutines.launch
  * change: the same connections, the same pictures, the same sound route. Leaving the table brings the call page back.
  */
 
-/** The games that can be played over a call (Bazaar is being removed). */
+/** The games that can be played over a call. */
 val CALL_GAMES = listOf("ludo", "vannam", "words", "beads", "carrom", "pairs", "boxes")
 
 /** How many table strips are on screen; while one is, the app's green call strip steps aside. */

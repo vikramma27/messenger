@@ -249,6 +249,7 @@ class Engine(
         scope.launch { upkeepLoop() }
         scope.launch { presenceLoop() }
         scope.launch { seenLoop() }
+        scope.launch { var was = settings.value; settings.collect { s -> if (!s.sameSight(was)) chats.sightChanged(was, s); was = s } }
         scope.launch { callingLoop() }
         scope.launch { askCalls() }
         media.start()
@@ -840,7 +841,7 @@ class Engine(
      */
     private suspend fun seenLoop() {
         var on: Api.Socket? = null // the line on which this phone said that somebody is here
-        combine(looked, settings.map { it.presence }, dao.friendsFlow().map { all -> all.map { it.id }.sorted().take(1_000) }.distinctUntilChanged(), line) { l, p, who, at -> Here(l, if (p) who else emptyList(), at) }
+        combine(looked, settings, dao.friendsFlow().map { all -> all.map { it.id }.sorted() }.distinctUntilChanged(), line) { l, s, who, at -> Here(l, who.filter { s.shows(it, true) }.take(1_000), at) }
             .distinctUntilChanged().collect { h ->
                 val at = h.line ?: return@collect
                 if (h.look) { on = at; at.seen(true, h.who) } else if (on === at) { on = null; at.seen(false, emptyList()) }
@@ -848,14 +849,14 @@ class Engine(
     }
 
     /** Says that the person of this phone is in a call, again and again while it lasts, so that it runs out by itself when this phone dies. */
-    private suspend fun callingLoop() = combine(calling, settings.map { it.presence && it.inCall }.distinctUntilChanged(), line) { c, may, at -> Triple(c, may, at) }.distinctUntilChanged().collectLatest { (c, may, at) ->
+    private suspend fun callingLoop() = combine(calling, settings.map { it.showsAny && it.inCall }.distinctUntilChanged(), line) { c, may, at -> Triple(c, may, at) }.distinctUntilChanged().collectLatest { (c, may, at) ->
         if (at == null) return@collectLatest
         at.busy(if (!may) -1 else if (c) CALL_LASTS else 0)
         while (may && c) { delay(CALL_LASTS * 500L); at.busy(CALL_LASTS) }
     }
 
     /** While somebody looks at a chat, or at the page of a person: is that one in another call? Their phone may sleep, and is then asked. */
-    private suspend fun askCalls() = combine(combine(open, beside, about) { o, b, a -> b ?: o ?: a }, looked, settings.map { it.presence }.distinctUntilChanged(), line) { who, l, p, at -> if (l && p && who != null && at != null) who to at else null }
+    private suspend fun askCalls() = combine(combine(open, beside, about) { o, b, a -> b ?: o ?: a }, looked, settings, line) { who, l, s, at -> if (l && who != null && s.shows(who, true) && at != null) who to at else null }
         .distinctUntilChanged().collectLatest { x ->
             val (who, at) = x ?: return@collectLatest
             if (tx { contact(who)?.bond } != Bond.FRIEND) return@collectLatest

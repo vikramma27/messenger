@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import app.relay.core.shows
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -103,7 +104,7 @@ fun ChatInfo(chat: String) {
     }
     val name = if (group) x!!.chat.title else if (self) NOTES else p?.shown.orEmpty()
     val under = if (group && x!!.chat.left) OUT else if (group) plural(people.size, "member") + (if (x!!.chat.until > 0) " \u00b7 ends ${dayAndTimeIn(c, x.chat.until)}" else "") else if (self) "Only on your devices"
-        else if (p != null) listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (p.bond == Bond.FRIEND && elsewhere(p.id)) OTHER_CALL.lowercase() else if (p.bond == Bond.FRIEND && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" \u00b7 ") else ""
+        else if (p != null) listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (p.bond == Bond.FRIEND && elsewhere(p.id)) OTHER_CALL.lowercase() else if (p.bond == Bond.FRIEND && s.shows(p.id, true)) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" \u00b7 ") else ""
     // Their cloth: their colour, and the mark they drew for themselves woven in.
     val cloth = rememberCloth()
     PlaceStage(name, dyeOf(chat), Figure.Mark(chat), cloth = cloth, onBack = { nav.back() }, note = under, woven = true, face = {
@@ -188,6 +189,7 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
             Toggle("Hide their status", null, p.hideStory, icon = R.drawable.ic_visibility_off) { on -> a.run { chats.changeContact(p.id) { it.copy(hideStory = on) } } }
             Line()
             SosMute(p.id, p.shown)
+            if (friend) { Line(); SightOfOne(p, s) }
         }
     }
     val groups by remember(p.id) { a.dao.groupsWith(p.id) }.collectAsStateWithLifecycle(emptyList())

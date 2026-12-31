@@ -88,7 +88,7 @@ fun about(kind: String) = when (kind) {
     "boxes" -> "Dots and boxes on cloth. Stitch a line, close a patch, and keep it."
     "vannam" -> "Match the colour, the number or the sign, and be the first with an empty hand."
     "carrom" -> "Carrom on a polished board. Flick your coins into the corners before the others do."
-    else -> "Buy streets, build, trade, and be the last with money."
+    else -> "A game this app does not know."
 }
 
 private fun players(n: Int) = if (n == 1) "1 player" else "$n players"

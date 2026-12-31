@@ -8,7 +8,8 @@ data class Settings(
     // privacy
     val readReceipts: Boolean = true,
     val typing: Boolean = true,
-    val presence: Boolean = true,
+    val presence: Boolean = true, // the contacts see online and last seen; off: nobody does, except whom [presenceOf] names
+    val presenceOf: Map<String, Boolean> = emptyMap(), // single persons for whom something else holds: true they see it, false they do not
     val inCall: Boolean = false, // contacts see "On another call"; only with [presence], and only after the person said yes
     val linkPreviews: Boolean = false, // fetching a page shows its owner this phone's address
     val maps: Boolean = true, // map pictures come from OpenStreetMap, only on pages with a map
@@ -126,6 +127,15 @@ data class Settings(
     val introDone: Boolean = false,
     val newsSeen: String = "", // the version whose news this person was shown
 )
+
+/**
+ * Who sees when this person is online and was last here: the contacts, or nobody, and for single persons something else. The phone says it
+ * itself, and names to the service who may know: whoever may not is told by neither. It counts both ways: from whom one hides it, one does not see theirs.
+ */
+fun Settings.shows(who: String, friend: Boolean): Boolean = presenceOf[who] ?: (presence && friend)
+/** Whether anybody at all may see it. */
+val Settings.showsAny: Boolean get() = presence || presenceOf.any { it.value }
+internal fun Settings.sameSight(o: Settings) = presence == o.presence && presenceOf == o.presenceOf
 
 /** Which calls are recorded by themselves. */
 object Recorded { const val NEVER = 0; const val EVERY = 1; const val CHOSEN = 2 }

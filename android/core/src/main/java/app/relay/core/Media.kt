@@ -441,7 +441,7 @@ class Media internal constructor(private val e: Engine) {
     /** Tests: called with the file just downloaded, before it is checked. */
     internal var downloaded: (File) -> Unit = {}
 
-    private suspend fun load(id: Long, up: Shelf.Item? = null): Int {
+    private suspend fun load(id: Long, up: Attic.Spot? = null): Int {
         val f = e.tx { file(id)?.let { f -> f.copy(path = f.path ?: e.files.newPath(), state = FileState.LOADING).also { update(it) } } } ?: return FileState.GONE
         val state = try {
             val bring: suspend (File) -> Unit = { part -> if (up != null) e.attic.load(up, part) { n -> show(id, n, f.size) } else e.net().download(f.blob, part) { n -> show(id, n, f.size) } }

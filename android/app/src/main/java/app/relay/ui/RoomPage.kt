@@ -75,7 +75,7 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val there = cloud?.takeIf { s.attic }
     val inside = Modifier.padding(horizontal = 16.dp)
 
-    if (there != null && Space.nearly(there.used, there.all)) Box(inside) { NoticeCard("Your ${cloudName(s.atticPlace)} is nearly full. Once it is, new photos and files are on this phone only.", "What to do") { what = true } }
+    if (there != null && Space.nearly(there.used, there.all) && (there.full || !s.atticBeside)) Box(inside) { NoticeCard(if (there.full) "Your ${cloudName(s.atticPlace)} is full, and your Google Drive nearly. New photos and files are on this phone only." else "Your ${cloudName(s.atticPlace)} is nearly full. Once it is, new photos and files are on this phone only.", "What to do") { what = true } }
     if (there != null && there.lost > 0) Box(inside) { NoticeCard("${plural(there.lost, "file")} that had left this phone ${if (there.lost == 1) "was" else "were"} deleted in your ${cloudName(s.atticPlace)}. A tap in the chat asks the other phones for it.", "Look there") { nav.go(Page.Backup) } }
 
     val dyes = Ui.c.dyes
@@ -135,6 +135,7 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             if (there.all != null && there.all!! > 0) Ribbon(listOf(Ui.dye.solid to there.bytes.coerceAtMost(there.used), Ui.c.text3 to (there.used - there.bytes).coerceAtLeast(0)), (there.all!! - there.used).coerceAtLeast(0))
             Item(if (there.files == 0) "Only the chats lie there" else "${plural(there.files, "photo or file", "photos and files")} of this app", "${size(c, there.bytes)}, encrypted", R.drawable.ic_backup); Line()
             Item(there.all?.let { "${size(c, (it - there.used).coerceAtLeast(0))} free of ${size(c, it)}" } ?: if (s.atticPlace.isEmpty()) "Google names no limit" else "How much is free is not said there", there.all?.let { lasts(it - there.used, pace) }, R.drawable.ic_storage); Line()
+            if (there.over > 0) { Item("${plural(there.over, "photo or file", "photos and files")} in your Google Drive", "${size(c, there.overBytes)}, since your ${cloudName(s.atticPlace)} had no room", R.drawable.ic_backup); Line() }
             Item("What goes there", if (!s.atticMedia) "Only the chats" else if (s.atticKeep == Keep.MINE) "Photos and files you sent, and your notes" else "All photos and files", R.drawable.ic_upload, enabled = s.atticMedia) { what = true }
         }
     }

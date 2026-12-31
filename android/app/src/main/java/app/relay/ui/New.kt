@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import app.relay.core.showsAny
 import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -63,7 +64,7 @@ internal object News {
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
 
     /** How many of [things] are of [NOW]. */
-    const val FRESH = 15
+    const val FRESH = 20
 
     val things = listOf(
         Thing("Shapes of sound", "Hold a voice message or a song and see it as rings, hills, sparks, cloth, bells or a knot. The microphone can show the room as well. A finger stirs the picture, and up to thirty seconds become a video.", Scene.LOUD, "Look at it") { it.go(Page.Shapes()) },
@@ -72,6 +73,11 @@ internal object News {
         Thing("People, doodles and moving emoji", "More than two hundred new stickers: people who say what you say every day in Tamil, Tanglish, Hindi and English, doodles, and emoji that move. In the shelf, More packs brings hundreds more from our website. Search in any of these languages.", Scene.FACES, "Open your chats") { it.home() },
         Thing("Gravity", "Pull back as with a bow and let a planet go: dots show its way before you throw. Skies to begin with, fourteen tasks, and a sky can be sent into a chat, where the other one plays on.", Scene.DAWN, "Open it") { it.go(Page.Gravity()) },
         Thing("An atlas of history", "Turn the wheel of time and watch the world change, from 3000 BC to today. Touch a knot to read what happened there, lay two places side by side, or let a friend guess the year.", Scene.WEB, "Open the atlas") { it.go(Page.Atlas()) },
+        Thing("Room beyond Blomp", "When Blomp is full, new photos and files go on in your Google Drive, encrypted, if you keep the chats there too. The page says how much lies where. The last gigabyte stays free for your mail.", Scene.CLOUD, "Open the backup") { it.go(Page.Backup) },
+        Thing("Who sees that you are online", "Your contacts or nobody, and for single people always or never. Also on the page of a person. From whom you hide it, you do not see theirs.", Scene.LOCK, "Choose") { it.go(Page.Settings("privacy")) },
+        Thing("Messages in time", "Some phones stop apps by rules of their own. The app says which switches to set on yours, and opens their pages.", Scene.LOUD, "Look at it") { it.go(Page.Settings("delivery")) },
+        Thing("Greetings with the sun", "Good morning at sunrise and good night at sunset, for a city you choose or for where you are. Worked out on your phone.", Scene.DAWN, "Open your chats") { it.home() },
+        Thing("Thank-yous that add up", "Each patch the two of you sew on lets one cloth grow, from a ribbon to a sail. One number for both, and nobody is ahead.", Scene.NEEDLE, "Open your chats") { it.home() },
         Thing("Between you two", "In a chat of two: good morning and good night by themselves, “I could use some support” without a word, a thank-you sewn on as a patch, and a good time to call. Hold a message to say that you answer later.", Scene.NEEDLE, "Open your chats") { it.home() },
         Thing("Hear the same music together", "A listening room for two: one chooses a sound file, the other comes in, and both hear the same moment. Either of you can stop it or go on. It also plays beside your call.", Scene.LOUD, "Open your chats") { it.home() },
         Thing("Captions in calls", "In a call between two, read what the other person says, in Tamil or English, understood on your phone alone. They see that captions are on. Expect mistakes, more of them in Tamil.", Scene.CALL),
@@ -129,7 +135,7 @@ internal fun NewPage() {
                     Moving(x.scene, dye)
                     Say(x.title, Type.titleSmall, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).semantics { heading() })
                     Say(x.use, Type.bodySmall, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (x.go == null) 16.dp else 8.dp), Ui.c.text2)
-                    if (x.scene == News.Scene.CALL && s.presence && !s.inCall) Button("Turn it on", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), Btn.TONAL, small = true) { a.run { graph.showCalls(); say(CALLS_ON) } }
+                    if (x.scene == News.Scene.CALL && s.showsAny && !s.inCall) Button("Turn it on", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), Btn.TONAL, small = true) { a.run { graph.showCalls(); say(CALLS_ON) } }
                     else x.go?.let { go -> Button(x.button, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), Btn.TONAL, small = true) { go(nav) } }
                 }
             }

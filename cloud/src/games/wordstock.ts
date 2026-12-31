@@ -2,7 +2,7 @@
 // the table has met, as long as there is another. A word has its number for ever (its place in the list of its length): new ones are added at
 // the end, one that is struck keeps its number and is not drawn any more. A word is OPEN (drawn), WAITING (passed the same tests, but is a
 // step less common) or neither: then it can never be hidden, whatever happens here. The stock grows by itself: a waiting word opens when
-// people at enough different tables have typed it themselves, or when somebody has met most of the open ones; an open one that hardly anybody
+// people at enough different tables have typed it themselves, when somebody has met most of the open ones, and a few every week whatever happens; an open one that hardly anybody
 // finds goes back. Nothing is kept but a few counters for each word. How the list is made, and every threshold: docs/WORDS.md.
 import { pick } from "./common.ts";
 import type { RNG } from "./types.ts";
@@ -66,6 +66,12 @@ export const TABLES = 8;
 /** When somebody has met this share of the open words of a length, the next ones open, so many at a time. */
 export const MOST_MET = 0.7;
 export const NEXT = 20;
+/** Every week so many waiting words of each length open, the easiest first, also when nobody plays: as the lists are, that lasts about four years. */
+export const WEEKLY: Record<Letters, number> = { 4: 1, 5: 2, 6: 2 };
+/** After a longer pause of the service so many weeks are made up for at most. */
+export const CATCH_UP = 4;
+/** The number of the week, from Monday to Monday. */
+const weekOf = (now: number): number => Math.floor((now / 86_400_000 + 3) / 7);
 /** An open word goes back when after so many games it was found less than this share as often as the others of its length. */
 export const GAMES = 40;
 export const SELDOM = 0.4;
@@ -83,6 +89,7 @@ export class Stock {
   private readonly rows: Record<Letters, Uint8Array>; // for each word: its marks, the tables, the games (2), found (2)
   private month = 0; // the month [opened] belongs to, counted from January of the year 0
   private opened = 0;
+  private week = 0; // the last week that has had its new words; 0: none yet
 
   constructor(kept?: Uint8Array) {
     const ok = !!kept && kept[0] === 1 && kept.length >= 6;
@@ -97,11 +104,12 @@ export class Stock {
       return out;
     };
     this.rows = { 4: row(4), 5: row(5), 6: row(6) };
+    if (ok && at + 2 <= kept.length) this.week = kept[at]! * 256 + kept[at + 1]!; // at the end, where a service from before does not look
   }
 
   bytes(): Uint8Array {
     const two = (x: number): number[] => [x >> 8, x & 255];
-    const parts = [[1, this.month >> 16, ...two(this.month & 65535), ...two(Math.min(65535, this.opened))], ...SIZES.flatMap((n) => [two(shelves[n].words.length), this.rows[n]])];
+    const parts = [[1, this.month >> 16, ...two(this.month & 65535), ...two(Math.min(65535, this.opened))], ...SIZES.flatMap((n) => [two(shelves[n].words.length), this.rows[n]]), two(this.week)];
     const out = new Uint8Array(parts.reduce((k, p) => k + p.length, 0));
     let at = 0;
     for (const p of parts) { out.set(p, at); at += p.length; }
@@ -170,11 +178,24 @@ export class Stock {
     }
   }
 
-  /** Once a day: what hardly anybody finds goes back, and every waiting word may be counted again. */
+  /** The new words of the week. One that was sent back is none of them: it has to be typed by people, or be needed. */
+  private weekly(now: number): void {
+    const week = weekOf(now);
+    const weeks = this.week === 0 ? 0 : Math.min(CATCH_UP, week - this.week); // the first time, and when the clock was set back, it only begins to count
+    this.week = week;
+    if (weeks <= 0) return;
+    for (const n of SIZES) {
+      const next = this.waiting(n).filter((i) => (this.marks(n, i) & SENT_BACK) === 0).sort((a, b) => Number(shelves[n].ease[a]) - Number(shelves[n].ease[b]) || a - b);
+      for (const i of next.slice(0, weeks * WEEKLY[n])) this.move(n, i, true);
+    }
+  }
+
+  /** Once a day: the new words of the week open, what hardly anybody finds goes back, and every waiting word may be counted again. */
   day(now: number): void {
     const d = new Date(now);
     const month = d.getUTCFullYear() * 12 + d.getUTCMonth();
     if (month !== this.month) [this.month, this.opened] = [month, 0];
+    this.weekly(now);
     for (const n of SIZES) {
       const row = this.rows[n];
       for (let i = 0; i < row.length; i += BYTES) row[i] = row[i]! & ~TODAY;
