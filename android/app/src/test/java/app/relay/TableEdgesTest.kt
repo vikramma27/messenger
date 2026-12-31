@@ -54,6 +54,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
+import app.relay.games.about
+import app.relay.games.gameKinds
+import app.relay.ui.gameName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -372,7 +375,15 @@ class TableEdgesTest {
         until("the list") { app.graph.tables.fresh.value }
         rule.runOnUiThread { app.graph.tables.keep(Room("oldroom1", "santhai", "s", 0, "playing", 1, listOf(Seat(e.me.value!!.id)), 0, 2, 4), null) }
         go(Page.Game("oldroom1"))
-        rule.see("This game is no longer part of the app")
+        rule.see("This game is no longer part of the app"); rule.gone("Bazaar"); rule.gone("Buy streets")
+    }
+
+    /** Nothing speaks of that game any more, and every game there is has a name and a line of its own. */
+    @Test fun noTextSpeaksOfTheGameThatWasTakenOut() {
+        val unknown = about("santhai")
+        assertEquals("Game", gameName("santhai")); assertFalse(unknown, "street" in unknown || "money" in unknown)
+        for (k in gameKinds) { assertTrue(k, gameName(k) != "Game" && about(k) != unknown) }
+        assertEquals(gameKinds.size, gameKinds.map { about(it) }.toSet().size)
     }
 
     // ---- what the phone keeps

@@ -99,3 +99,10 @@ The times were compared on 31 December 2026 with those of the US Naval Observato
 | The service stood still, or its clock was set back | at most four weeks at once, and never a stop | wordstock.test.ts: the weekly words: a long pause is made up for in part, a clock set back does no harm, a stock from before begins to count, a word sent back is not among them |
 | A stock kept by the service from before | read as it is, and the weeks begin to count | wordstock.test.ts: the weekly words: a long pause is made up for in part, a clock set back does no harm, a stock from before begins to count, a word sent back is not among them |
 | One person plays every day | no word twice before nearly all were met | wordstock.test.ts: one person, a game a day while new words arrive every week: no word comes twice before nearly all of them were met |
+
+## The game that was taken out
+
+| Case | What holds | Proof |
+|---|---|---|
+| A table of it still lies on the phone | the page says that the game is gone, and names nothing else | `TableEdgesTest.aTableOfTheGameThatWasTakenOut` |
+| Its old name or line anywhere else | neither is in the app; every game there is has its own | `TableEdgesTest.noTextSpeaksOfTheGameThatWasTakenOut` |

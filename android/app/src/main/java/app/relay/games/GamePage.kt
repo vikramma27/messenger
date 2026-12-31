@@ -290,7 +290,7 @@ fun GamePage(room: String, secret: String) {
                 t == null && closed != null -> Empty("This table is closed", "It was closed or left while this phone was away. $CLOSES", action = "Back") { tables.forget(room); nav.back() }
                 t == null && why != null -> Empty("This table is not open", why)
                 t == null -> Skeleton(4)
-                t.kind == "santhai" -> Empty("This game is no longer part of the app", "Bazaar was taken out. The other games are on the Play page.")
+                t.kind == "santhai" -> Empty("This game is no longer part of the app", "It was taken out, so this old table cannot be opened. The other games are on the Play page.") // tables from before may still lie on a phone
                 t.kind !in gameKinds -> Empty("Unknown game", "This table is for a game this app does not know yet. Update the app to play it.")
                 // The start is one movement: the lobby steps back and the board comes forward in its place.
                 else -> AnimatedContent(t.status == "lobby", transitionSpec = {
