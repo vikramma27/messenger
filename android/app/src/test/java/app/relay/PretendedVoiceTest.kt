@@ -12,6 +12,16 @@ import java.nio.ByteOrder
 
 /** The voice that a test lays in behind the microphone of a virtual phone. */
 class PretendedVoiceTest {
+    @Test fun aRealPhoneNeverSpeaksFromAFile() {
+        val f = java.io.File.createTempFile("speech", ".raw").apply { writeBytes(byteArrayOf(1, 0, 2, 0, 3, 0)) }
+        try {
+            for (h in listOf("qcom", "tensor", "")) assertNull(h, app.relay.calls.Spoken.of(h, f.path) { true })
+            assertNull("nobody asked for it", app.relay.calls.Spoken.of("ranchu", f.path) { false }); assertNull("no file", app.relay.calls.Spoken.of("ranchu", f.path + "x") { true })
+            val b = java.nio.ByteBuffer.allocateDirect(10).order(java.nio.ByteOrder.nativeOrder())
+            app.relay.calls.Spoken.of("ranchu", f.path) { true }!!.onBuffer(b, android.media.AudioFormat.ENCODING_PCM_16BIT, 1, 48_000, 10, 0)
+            assertEquals("again and again", listOf(1, 2, 3, 1, 2), List(5) { b.getShort(it * 2).toInt() })
+        } finally { f.delete() }
+    }
     @Test fun aRealPhoneNeverSpeaksWithAPretendedVoice() {
         for (h in listOf("qcom", "s5e9945", "mt6989", "exynos2400", "tensor", "", "Ranchu2")) assertNull(h, pretended(h) { true })
         assertNull("nobody asked for it", pretended("ranchu") { false })

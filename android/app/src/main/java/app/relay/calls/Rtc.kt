@@ -80,6 +80,21 @@ internal class Pretended(private val hz: Int, private val clock: () -> Long = Sy
     }
 }
 
+/** Real speech behind the microphone of a virtual phone (setprop log.tag.voicefile DEBUG): the file, 48000 values a second, again and again. For the captions. A real phone never has it. */
+internal class Spoken(bytes: ByteArray) : JavaAudioDeviceModule.AudioBufferCallback {
+    private val said = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer(); private var n = 0L
+    override fun onBuffer(buffer: java.nio.ByteBuffer, audioFormat: Int, channelCount: Int, sampleRate: Int, bytesRead: Int, captureTimeNs: Long): Long {
+        if (audioFormat != android.media.AudioFormat.ENCODING_PCM_16BIT || said.limit() == 0) return captureTimeNs
+        val out = buffer.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer()
+        while (out.remaining() >= channelCount) { val v = said.get((n++ * 48_000 / sampleRate % said.limit()).toInt()); repeat(channelCount) { out.put(v) } }
+        return captureTimeNs
+    }
+    companion object {
+        private const val PLACE = "/data/local/tmp/speech.raw"
+        fun of(hardware: String, place: String = PLACE, asked: (String) -> Boolean): Spoken? = if (virtual(hardware) && asked("voicefile")) runCatching { Spoken(java.io.File(place).readBytes()) }.getOrNull() else null
+    }
+}
+
 /** Sound and pictures through WebRTC. [decoders] and [mouth]: only for measuring, instead of the phone's own decoders and microphone. */
 class RtcStudio(private val app: Context, private val decoders: VideoDecoderFactory? = null, private val mouth: JavaAudioDeviceModule.AudioBufferCallback? = null) : Studio {
     private lateinit var factory: PeerConnectionFactory
@@ -140,7 +155,7 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
             // WebRTC takes only 8000 a second on a virtual phone, and a busy computer then hands out silence. There it gets what real phones have; those keep their own.
             .apply {
                 if (virtual(android.os.Build.HARDWARE)) setSampleRate(48_000)
-                (mouth ?: pretended(android.os.Build.HARDWARE) { android.util.Log.isLoggable(it, android.util.Log.DEBUG) }?.let { Pretended(it) })?.let { setAudioBufferCallback(it) }
+                (mouth ?: Spoken.of(android.os.Build.HARDWARE) { android.util.Log.isLoggable(it, android.util.Log.DEBUG) } ?: pretended(android.os.Build.HARDWARE) { android.util.Log.isLoggable(it, android.util.Log.DEBUG) }?.let { Pretended(it) })?.let { setAudioBufferCallback(it) }
             }
             .setAudioRecordErrorCallback(ear).setAudioRecordStateCallback(ear).setAudioTrackErrorCallback(ear)
             .setSamplesReadyCallback { if (it.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) { meter.bytes(it.data, it.sampleRate, it.channelCount); tap(it.data, it.sampleRate, it.channelCount) } }.createAudioDeviceModule()

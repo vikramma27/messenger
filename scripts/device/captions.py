@@ -1,14 +1,15 @@
 """Captions in a call, with real spoken words: STEPS="two:join,connect,read" (python two.py). Before the second phone somebody speaks English (a voice of the machine, sentence after
-sentence); the first phone reads. Everything on the way is real: microphone, call, the other phone's word that captions are on, the language file, the recogniser."""
+sentence); the first phone reads. Everything on the way is real: the call, the other phone's word that captions are on, the language file, the recogniser."""
 import os, re, subprocess, sys, tempfile, time
 import emu, e2e, record
 from emu import sh, see, tap, words, find, shot
 
+RAW = ''
 SAID = ['Good morning, how are you today?', 'The train leaves at seven in the evening.', 'Please bring the blue bag from the kitchen.', 'My sister is coming home tomorrow.', 'We can meet in front of the station.', 'I will call you again after dinner.']
 def main(): return sys.modules['__main__']
 
 def speaker():
-    """The sentences, one after the other with two seconds between them, again and again before the microphone of phone 2; phone 1 hears silence."""
+    """The sentences, one after the other with two seconds between them, again and again, for the mouth of phone 2."""
     d = tempfile.mkdtemp(); parts = []
     for i, s in enumerate(SAID):
         f = f'{d}/{i}.wav'
@@ -16,13 +17,14 @@ def speaker():
         except (FileNotFoundError, subprocess.CalledProcessError): subprocess.run(['espeak-ng', '-v', 'en-us', '-s', '140', '-w', f, s], check=True); print('spoken by espeak', flush=True)
         g = f'{d}/{i}b.wav'; subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', f, '-af', 'apad=pad_dur=2', '-ar', '48000', '-ac', '1', g], check=True); parts.append(g)
     open(f'{d}/all.txt', 'w').write(''.join(f"file '{p}'\n" for p in parts)); subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', f'{d}/all.txt', f'{d}/all.wav'], check=True)
-    subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-re', '-stream_loop', '-1', '-i', f'{d}/all.wav', '-f', 'pulse', '-device', 'mouth2', 'speech'], stdin=subprocess.DEVNULL)
+    global RAW; RAW = f'{d}/speech.raw'; subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', f'{d}/all.wav', '-f', 's16le', '-ar', '48000', '-ac', '1', RAW], check=True)
 
 def sounds(): record.voices(tones=False); speaker()
 
 def read():
     m = main(); record.QUIET = True # no tones laid in: only what the microphone really hears
-    on = m.on; record.ring('Voice call'); time.sleep(8); on(1); m.pair('read-1-call')
+    # The microphone of a virtual phone hands out silence on a busy machine (seen here: not one word came): the speech is laid in right behind it, see Spoken in Rtc.kt. All the rest is real.
+    on = m.on; on(2); emu.adb('push', RAW, '/data/local/tmp/speech.raw'); sh('chmod 644 /data/local/tmp/speech.raw; setprop log.tag.voicefile DEBUG'); record.ring('Voice call'); time.sleep(8); on(1); m.pair('read-1-call')
     more = next(n for n in (find('More', exact=True), find('More')) if n); b = more[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.2)
     if not find('Captions'): m.knob('More', 'Captions')
     tap('Captions'); time.sleep(1.2); tap('English', exact=True); time.sleep(.8); shot('read-2-sheet')
