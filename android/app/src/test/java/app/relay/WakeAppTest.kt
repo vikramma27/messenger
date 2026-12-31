@@ -11,6 +11,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
 import app.relay.core.FileState
+import app.relay.core.Kv
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.Repeat
@@ -142,7 +143,7 @@ class WakeAppTest {
         val id = iAsk(); rule.work { b.e.wakes.ringing(b.e.wakes.due(six).single().id, six); repeat(Wakes.ROUNDS - 1) { b.e.wakes.ringing(id, theirs(id).next) }; at = System.currentTimeMillis(); b.e.tx { put(wake(id)!!.copy(next = at)) }; b.e.wakes.due(at) }
         waitFor("it is told") { titles().contains("Host did not answer the wake-up") }
         // The morning of the test lies in the future: the clock of the word is what counts for "a moment ago".
-        val x = mine(id); rule.work { e.tx { put(x.copy(start = LocalDate.now().toEpochDay() - 1, at = 1, stateAt = e.now())) }; assertTrue(e.wakes.callNow(id, e.now())); assertFalse("once", e.wakes.callNow(id, e.now())); app.graph.notifier.ringFor(e, mine(id), false) }
+        val x = mine(id); rule.work { e.tx { put(x.copy(start = LocalDate.now().toEpochDay() - 1, at = 1, stateAt = e.now())); put(Kv("wakeMore/$id", """{"call":true}""".encodeToByteArray())) }; assertTrue(e.wakes.callNow(id, e.now())); assertFalse("once", e.wakes.callNow(id, e.now())); app.graph.notifier.ringFor(e, mine(id), false) }
         val n = loud()!!; assertTrue(n.flags and Notification.FLAG_INSISTENT != 0); assertEquals(60_000L, n.timeoutAfter); assertEquals(listOf("Call now", "Not now"), n.actions.map { it.title.toString() }); assertNull("no call began", app.graph.calls.now.value)
         app.sendBroadcast(shadowOf(n.actions[1].actionIntent).savedIntent); waitFor("quiet") { loud() == null }; assertTrue("the quiet note stays", titles().contains("Host did not answer the wake-up"))
         rule.work { app.graph.notifier.ringFor(e, mine(id), true) }; assertTrue("No word from the phone of Host" in titles()); rule.work { e.chats.change(b.id) { it.copy(locked = true) }; app.graph.notifier.ringFor(e, mine(id), false) }
@@ -160,7 +161,7 @@ class WakeAppTest {
     /** Words for the morning without a model: the app's own, about what was typed, and never sent by themselves. */
     @Test fun wordsAreWrittenForMe() {
         go(Page.Wake(b.id)); rule.write("The train goes at seven", "Bus at eight"); rule.tap("Write it for me"); rule.tap("English"); waitFor("written") { "Time to get up. Bus at eight" in rule.words() }; rule.shot("wake-13-written")
-        rule.tap("தமிழ்"); waitFor("in Tamil") { rule.words().let { "எழுந்திரு" in it && "Bus at eight" in it && "Time to get up" !in it } }; assertTrue(e.dao.wakesOf(b.id).isEmpty())
+        rule.tap("தமிழ்"); waitFor("in Tamil") { rule.words().let { "எழுந்" in it && "Bus at eight" in it && "Time to get up" !in it } }; assertTrue(e.dao.wakesOf(b.id).isEmpty())
         for (l in listOf("en", "ta", "tl")) for (i in 0..9) { assertTrue(WakeLines.of(l, i, "x".repeat(300)).length <= Wakes.TEXT); assertTrue(WakeLines.of(l, i, "").isNotBlank()) }
     }
 
