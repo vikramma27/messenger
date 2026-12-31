@@ -139,8 +139,8 @@ class WakeAppTest {
     /** The same choice while it still rings, with a time of one's own. */
     @Test fun laterCanBeChosenWhileItRings() {
         val id = agreed(); at = six; val s = strike(); waitFor("rings") { on }
-        ActivityScenario.launch(MorningActivity::class.java).use { for (t in listOf("5 minutes", "10 minutes", "15 minutes", "Not today")) rule.see(t); rule.shot("wake-10-later"); rule.tap("Other time"); rule.see("20 minutes"); rule.tap("More"); rule.tap("Ring again in 25 minutes"); waitFor("sleeps on") { mine(id).step == Step.NAPS } }
-        assertEquals(six + 25 * 60_000, mine(id).next); waitFor("the time is said") { spoken.any { "I ring again at 6:25" in it } }; s.destroy()
+        ActivityScenario.launch(MorningActivity::class.java).use { for (t in listOf("5 minutes", "10 minutes", "15 minutes", "Not today")) rule.see(t); rule.shot("wake-10-later"); rule.tap("Other time"); rule.see("20 minutes"); rule.tap("More"); rule.tap("Ring again in 25 minutes"); waitFor("sleeps on") { mine(id).step == Step.NAPS }; waitFor("the time is said") { spoken.any { "I ring again at 6:25" in it } } }
+        assertEquals(six + 25 * 60_000, mine(id).next); s.destroy()
     }
 
     /** Nobody answers: the phone of the one who asked rings for a minute and offers the call. Nothing calls by itself, and it rings once. */
