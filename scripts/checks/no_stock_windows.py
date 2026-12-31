@@ -23,6 +23,7 @@ LEFT = {
     "ui/Cards.kt": {"ACTION_PICK": "only for whoever keeps the address book closed to the app: its own list is in ui/PhoneBook.kt"},
     "ui/Composer.kt": {"OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
     "ui/Devices.kt": {"OpenDocumentTree": PLACE},
+    "ui/InviteNumber.kt": {"ACTION_PICK": "only for whoever keeps the address book closed to the app: its own list is in ui/PhoneBook.kt"},
     "ui/Gallery.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
     "ui/ListenPage.kt": {"OpenDocument": "a sound file of another place: only Android can hand it over"},
     "ui/Onboarding.kt": {"OpenDocument": "a file of another place: only Android can hand it over"},

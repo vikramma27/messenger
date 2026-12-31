@@ -53,7 +53,7 @@ class InviteNumberTest {
         rule.see("+915550100123"); rule.shot("invite-number-chosen"); rule.tap("Write the text message")
         val i = sent(); assertEquals("smsto", i.data!!.scheme); assertEquals("+915550100123", i.data!!.schemeSpecificPart)
         val got = link(i); assertEquals(e.me.value!!.id, got.user)
-        rule.work { other.e.chats.ask(got.user!!, code.who, key = code.key, secret = code.secret); until("connected by the link") { e.dao.contact(other.id)?.bond == Bond.FRIEND } }
+        rule.work { other.e.chats.ask(got.user!!, got.who, key = got.key, secret = got.secret); until("connected by the link") { e.dao.contact(other.id)?.bond == Bond.FRIEND } }
     }
 
     /** A code is good for one person: whoever is invited next gets another one. */
