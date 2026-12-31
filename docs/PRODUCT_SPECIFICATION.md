@@ -35,11 +35,15 @@ A private messenger for people who know each other: family, friends, a club. Nob
 
 **Waking each other up.** In a chat of two, one person asks whether they may wake the other: a time, once, daily or on some days, by the clock of the one who sleeps; bells like a call, gentle bells, a recorded voice, or words. Nothing rings without a yes; it can be given once, or always for this person, and taken back at any time, also while it rings. The phone of the one who sleeps rings by itself: without the internet, in deep sleep, after a restart, and before the first unlocking (then only the time is known). It rings up to three rounds of a minute, louder each time. "I am coming" leads to "Are you awake?" with a few minutes more, at most five times. The phone says it aloud with its own offline voice, and reads the words out, unless that is switched off. After "I am awake" it asks "Are you standing up?"; who still lies there gets a climbing tune for twenty seconds. The other one sees how it went. A list for the morning is shown to them only if the sleeper wishes. Note to self has the same for oneself. The answer may be spoken in Tamil or English: off until switched on, understood on the phone, not kept.
 
+**Between two people.** A page of every chat of two. Good morning and good night by themselves, once both have turned it on, at a time and with words of one's own; not when somebody has already written. "I could use some support": one touch without a word, the thread glows for this one person for a day at most, and they can answer "I am here". Thank-you patches on a cloth both see. A good time to call, guessed on the phone from when both were here. In the chat: "I answer later" as a sign the other one sees, and, while a question is typed, a quiet line to the day it was asked before.
+
 **On foot.** Steps, distance, calories and time by day, week, month and year, from the phone's own step counter; cards to share. Nobody else sees them. Off until switched on.
 
 **On another call.** Contacts can see that somebody is speaking in another call, never with whom or in which app. Off until switched on.
 
 **Assistant.** Sums up chats, translates between English, Tamil and Tanglish, rewrites, explains, writes down voice. Runs on the phone with the phone's own or a downloaded model. Off until switched on. Apart from it, and on for everybody without a model: **suggested words**, up to three sentences this person usually writes to this one, as an answer or at this time of the day; learned by counting on the phone only.
+
+**New versions.** The app looks at its own releases every few hours, fetches a new version over Wi-Fi, checks its size, SHA-256 and signature, and hands it to Android while nobody uses the app. Looking, fetching, mobile data and installing can each be switched. Android has to allow it once; before Android 12 it asks each time. Chats, settings and permissions stay.
 
 **Vault.** Photos, videos, documents and notes behind an own PIN and optional fingerprint, folders, import and export, second PIN, hidden from the menu on request.
 

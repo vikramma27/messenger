@@ -21,9 +21,11 @@ No phone number, no e-mail, no password, no advert, no tracking, and no cost. No
 | **Files** | Up to 2 GB, in their own quality if wished. Above 100 MB they go straight from phone to phone |
 | **Calls** | Voice up to 32 people, video up to 8, phone to phone. Texting and games during a call. Whoever is in a call can record it on their own phone (off as delivered), and the others are not told |
 | **Together** | Shared lists that become a journal, notes, reminders, and **waking each other up**: after a yes, the other phone rings by itself, also without the internet |
+| **Between two people** | Good morning and good night by themselves once both want it, one touch for support, thank-you patches, "I answer later", a good time to call |
 | **Games** | Hushword, Beadfall, Homeward, Shades, Rosewood, Hemline, Twofold: with friends, in a call, or against the computer |
 | **For oneself** | Notes, a vault with a PIN of its own, a step counter that sends nothing |
 | **Assistant** | Sums up, translates between English, Tamil and Tanglish, writes down voice. It runs on the phone, and is off until switched on |
+| **New versions** | The app finds, checks and installs its own new versions; each step can be switched off, and the chats stay |
 | **Moving house** | Encrypted copy in a folder, in one's own Google Drive, at Blomp or over WebDAV; a second phone with a code |
 
 The whole list, with what it does not do and why: [product specification](docs/PRODUCT_SPECIFICATION.md).
