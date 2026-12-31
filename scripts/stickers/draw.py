@@ -109,8 +109,9 @@ def moved(d, dx=0, dy=0, k=1.0, turn=0, ky=None):
 class P:
     """A path. With [more] shapes of the same build and a movement [morph] over their numbers it changes its form."""
 
-    def __init__(self, d, fill=None, line=None, w=0, dash=None, rim=False, more=(), morph=None, under=False):
+    def __init__(self, d, fill=None, line=None, w=0, dash=None, rim=False, more=(), morph=None, under=False, odd=False):
         self.under = under  # its line lies below what is filled: for letters
+        self.odd = odd  # filled where an odd number of outlines lies around: for drawings of others, whose holes run the same way round
         self.d, self.fill, self.line, self.w, self.dash, self.rim, self.more, self.morph = d, fill, line, w, dash, rim, list(more), morph
 
 
@@ -299,7 +300,7 @@ def steps(v):
 
 def lines_of(n, out):
     if isinstance(n, P):
-        out.append("\t".join(["P", n.fill or "-", n.line or "-", num(n.w), ("r" if n.rim else "") + ("u" if n.under else "") + ("d" + ",".join(num(q) for q in n.dash) if n.dash else ""),
+        out.append("\t".join(["P", n.fill or "-", n.line or "-", num(n.w), ("r" if n.rim else "") + ("u" if n.under else "") + ("o" if n.odd else "") + ("d" + ",".join(num(q) for q in n.dash) if n.dash else ""),
                               "|".join(path_words(q) for q in [n.d] + n.more), steps(n.morph) if n.morph is not None else ""]))
     elif n.move or n.clip:
         out.append("\t".join(["G", num(n.at[0]), num(n.at[1]), path_words(n.clip) if n.clip else ""] + [f"{k}{steps([(q[0], q[1] * 2, *q[2:]) for q in v] if k in 'xy' and isinstance(v, (list, tuple)) else v * 2 if k in 'xy' else v)}" for k, v in n.move.items()]))
@@ -312,10 +313,11 @@ def lines_of(n, out):
 
 
 # ---- the painter
-def qpath(d):
+def qpath(d, odd=False):
     g = qt()
     p = g.QPainterPath()
-    p.setFillRule(__import__("PySide6.QtCore").QtCore.Qt.WindingFill)
+    rule = __import__("PySide6.QtCore").QtCore.Qt
+    p.setFillRule(rule.OddEvenFill if odd else rule.WindingFill)
     for q in d:
         if q[0] == "M":
             p.moveTo(*q[1:])
@@ -343,7 +345,7 @@ def paint(q, n, t, rim, alpha=1.0):
     if isinstance(n, P):
         if rim and not n.rim:
             return
-        d = qpath(shape(n, t))
+        d = qpath(shape(n, t), n.odd)
         q.setOpacity(alpha)
         if rim:
             q.strokePath(d, QtGui.QPen(QtGui.QColor("white"), n.w + 2 * RIM, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap, QtCore.Qt.RoundJoin))

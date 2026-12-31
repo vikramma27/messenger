@@ -19,7 +19,7 @@ def put(n, x, y, k=1.0, turn=0):
         return None
     if isinstance(n, P):
         return P(moved(n.d, x, y, k, turn), n.fill, n.line, n.w * max(k, 0.62) if k < 1 else n.w * (1 + (k - 1) * 0.5), [v * k for v in n.dash] if n.dash else None, n.rim,
-                 [moved(q, x, y, k, turn) for q in n.more], n.morph, n.under)
+                 [moved(q, x, y, k, turn) for q in n.more], n.morph, n.under, n.odd)
     g = G([put(q, x, y, k, turn) for q in n.kids])
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     g.at = (n.at[0] * k * c - n.at[1] * k * s + x, n.at[0] * k * s + n.at[1] * k * c + y)
