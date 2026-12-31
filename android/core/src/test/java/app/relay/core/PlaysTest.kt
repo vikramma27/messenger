@@ -44,10 +44,10 @@ class PlaysTest {
     @Test fun anOldQuestionIsPlainWordsAndItsAnswerIsForgotten() = runBlocking {
         val (a, b) = pair(); val asks = "Guess what I am doing:\n1. Cooking\n2. Reading\n3. Out for a walk"
         val old = """{"id":"old-question-of-190","at":${a.e.now()},"body":{"t":"text","text":${json.encodeToString(asks + Play.OVER)},"play":{"ask":{"choices":["Cooking","Reading","Out for a walk"],"seal":"${"s".repeat(43)}"}}},"shows":true}"""
-        val p = packetOf(old.encodeToByteArray())!!; assertNull("nothing to play", (p.body as Text).play!!.safe())
+        val p = packetOf(old.encodeToByteArray() + 0x80.toByte())!!; assertNull("nothing to play", (p.body as Text).play!!.safe())
         a.e.tx { with(a.e.chats) { say(chat(b.id)!!, p.body, shows = true) } }; until("it came") { b.text(a.id).any { "Cooking" in it.body } }
         val m = b.text(a.id).first { "Cooking" in it.body }; assertEquals("without a promise that is no longer true", asks, m.body); assertNull(m.play())
-        for (t in listOf("guess", "guessKey")) assertNull("$t of an older app is left out", packetOf("""{"id":"x","at":1,"body":{"t":"$t","target":"y","what":"pick","chat":"z","right":1,"salt":"s"}}""".encodeToByteArray()))
+        for (t in listOf("guess", "guessKey")) assertNull("$t of an older app is left out", packetOf("""{"id":"x","at":1,"body":{"t":"$t","target":"y","what":"pick","chat":"z","right":1,"salt":"s"}}""".encodeToByteArray() + 0x80.toByte()))
         val kept = m.copy(extra = """{"play":{"ask":{"choices":["a","b","c"],"seal":"s"}}}"""); assertNull("one that is on the phone already", kept.play())
         a.e.tx { put(Kv(Plays.GUESS + m.guid, ByteArray(9))) }; a.down(); a.up(); assertNull("the answer that lay here", a.e.tx { kv(Plays.GUESS + m.guid) })
     }
