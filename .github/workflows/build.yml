@@ -59,15 +59,20 @@ jobs:
           - { part: core, n: 1, of: 3 }
           - { part: core, n: 2, of: 3 }
           - { part: core, n: 3, of: 3 }
-          - { part: app, n: 1, of: 9 }
-          - { part: app, n: 2, of: 9 }
-          - { part: app, n: 3, of: 9 }
-          - { part: app, n: 4, of: 9 }
-          - { part: app, n: 5, of: 9 }
-          - { part: app, n: 6, of: 9 }
-          - { part: app, n: 7, of: 9 }
-          - { part: app, n: 8, of: 9 }
-          - { part: app, n: 9, of: 9 }
+          - { part: app, n: 1, of: 14 }
+          - { part: app, n: 2, of: 14 }
+          - { part: app, n: 3, of: 14 }
+          - { part: app, n: 4, of: 14 }
+          - { part: app, n: 5, of: 14 }
+          - { part: app, n: 6, of: 14 }
+          - { part: app, n: 7, of: 14 }
+          - { part: app, n: 8, of: 14 }
+          - { part: app, n: 9, of: 14 }
+          - { part: app, n: 10, of: 14 }
+          - { part: app, n: 11, of: 14 }
+          - { part: app, n: 12, of: 14 }
+          - { part: app, n: 13, of: 14 }
+          - { part: app, n: 14, of: 14 }
     name: Tests of the ${{ matrix.part == 'core' && 'engine' || 'app' }} ${{ matrix.n }} of ${{ matrix.of }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
