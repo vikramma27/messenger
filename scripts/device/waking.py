@@ -40,6 +40,9 @@ def asleep_until(due):
 def sounds():
     """The alarm sounds that Android plays now."""
     return [l.strip()[:170] for l in sh('dumpsys audio', ok=False).splitlines() if 'USAGE_ALARM' in l and 'state:started' in l]
+def voices():
+    """What Android's speaking service has by now: after the evening before it had time to fetch a voice."""
+    print('voices on the phone:', sh('ls /data/data/com.google.android.tts/files /data/data/com.google.android.tts/app_voices_v1 2>/dev/null | head -20', ok=False).split())
 def speaks():
     """Does the phone say it aloud? A phone without a voice of its own stays silent, and then the log has to say so."""
     end = time.time() + 20
@@ -47,7 +50,7 @@ def speaks():
         x = [l for l in sounds() if 'CONTENT_TYPE_SPEECH' in l]
         if x: print('it speaks:', x[0]); return
         time.sleep(0.4)
-    print('it does not speak. Engines:', sh("cmd package query-services -a android.intent.action.TTS_SERVICE | grep -E 'packageName|name=' | head -6", ok=False))
+    voices(); print('it does not speak. Engines:', sh("cmd package query-services -a android.intent.action.TTS_SERVICE | grep -E 'packageName|name=' | head -6", ok=False))
     print('\n'.join('   < ' + l[:240] for l in sh('logcat -d -v time', ok=False).splitlines() if re.search(r'TextToSpeech|[Tt]ts|Mouth', l))[-4000:])
 def rung(due, title='wakes you'):
     time.sleep(max(0, due - now() - 1))

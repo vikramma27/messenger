@@ -57,7 +57,7 @@ class WakeAppTest {
     private lateinit var relay: Relay
     private lateinit var b: Phone
     private class Quiet : Loud { override fun start(kind: Int, round: Int, voice: (() -> MediaDataSource)?, quiet: Boolean) { played += Triple(kind, round, voice != null); on = true }; override fun stop() { on = false } }
-    private class Silent : Mouth { override suspend fun say(text: String) { spoken += text }; override fun stop() {} }
+    private class Silent(private val there: Boolean = true) : Mouth { override suspend fun say(text: String) { spoken += text }; override fun stop() {}; override suspend fun has(code: String) = there }
     private companion object { val spoken = java.util.concurrent.CopyOnWriteArrayList<String>(); val played = java.util.concurrent.CopyOnWriteArrayList<Triple<Int, Int, Boolean>>(); @Volatile var on = false }
     private val alarms get() = app.getSystemService(AlarmManager::class.java)
     private val notes get() = app.getSystemService(NotificationManager::class.java)
@@ -119,6 +119,13 @@ class WakeAppTest {
             ActivityScenario.launch(MorningActivity::class.java).use { rule.tap("I am coming"); rule.mainClock.advanceTimeBy(1_500); waitFor("sleeps on") { mine(id).step == Step.NAPS } }
             assertEquals(six + 5 * 60_000, mine(id).next); waitFor("set") { alarms.nextAlarmClock?.triggerTime?.let { it - System.currentTimeMillis() in 4 * 60_000..5 * 60_000 } == true }; waitFor("the other one knows") { theirs(id).state == Woken.LATER }; s.destroy()
         } finally { listener = was }
+    }
+
+    /** A phone without a voice says so the evening before, and where to get one. */
+    @Test fun aMissingVoiceIsNamedTheEveningBefore() {
+        MorningVoice.mouth = { Silent(false) }; val id = asked(); go(Page.Wake(b.id, id)); rule.see("No voice on this phone yet"); rule.shot("wake-9-no-voice"); rule.tap("No voice on this phone yet")
+        assertEquals("com.android.settings.TTS_SETTINGS", org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.action)
+        rule.tap("It speaks to you"); rule.gone("No voice on this phone yet")
     }
 
     /** What is read out, and with which voice. Who wants no voice hears none. */

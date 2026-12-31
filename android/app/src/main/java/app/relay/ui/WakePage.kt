@@ -56,6 +56,7 @@ import app.relay.core.Woken
 import app.relay.core.Yes
 import app.relay.core.newId
 import app.relay.work.Morning
+import app.relay.work.MorningVoice
 import app.relay.work.Timers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -239,6 +240,8 @@ internal fun Needs() {
     val x = remember(seen) { Morning.unable(c) }
     LaunchedEffect(x) { a.run { engine.wakes.able(x) } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) a.run { engine.save { it.copy(wakeBySpeech = true) } } else a.say("Without the microphone the buttons remain.") }
+    var voice by remember { mutableStateOf(true) }
+    LaunchedEffect(s.wakeSpeaks, seen) { voice = !s.wakeSpeaks || MorningVoice.ready(c) }
     Card(out = 0.dp) {
         if (x == 0) Item("This phone is ready", "It rings also while it sleeps, without the internet and after a restart", R.drawable.ic_check_circle)
         if (x and Unable.ALARM != 0) Item("Allow alarms", "Without this it may ring some minutes late", R.drawable.ic_alarm) { access.askExact() }
@@ -247,6 +250,7 @@ internal fun Needs() {
         if (x and Unable.BATTERY != 0) Item("The battery saver holds the app back", "Allow it to work in the background", R.drawable.ic_bolt) { access.openDetails() }
         if (x and Unable.QUIET != 0) Item("The alarms of this phone are silent", "Turn up the volume of alarms, or it only trembles", R.drawable.ic_notifications_off) { runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)) } }
         Toggle("It speaks to you", "After “I am coming” your phone says who wakes you and reads the words out, and says when it rings again. With a voice that is on this phone, never over the internet.", s.wakeSpeaks, icon = R.drawable.ic_volume_up) { on -> a.run { engine.save { it.copy(wakeSpeaks = on) } } }
+        if (s.wakeSpeaks && !voice) Item("No voice on this phone yet", "It rings all the same. Android can fetch a voice: touch here for its settings", R.drawable.ic_volume_up) { runCatching { c.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS")) } }
         Toggle("Answer by speaking", "After “I am coming” the phone listens for a moment, in Tamil or English. It understands you by itself, and nothing is kept.", s.wakeBySpeech, icon = R.drawable.ic_mic) { on ->
             if (on && !access.has(Manifest.permission.RECORD_AUDIO)) ask.launch(Manifest.permission.RECORD_AUDIO) else a.run { engine.save { it.copy(wakeBySpeech = on) } }
         }

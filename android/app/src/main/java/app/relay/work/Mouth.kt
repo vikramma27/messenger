@@ -6,10 +6,12 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import app.relay.core.Engine
 import app.relay.graph
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
@@ -19,6 +21,8 @@ interface Mouth {
     /** Comes back when all of it was said, or when this phone cannot. */
     suspend fun say(text: String)
     fun stop()
+    /** Is there a voice for this language on the phone? */
+    suspend fun has(code: String): Boolean = true
 }
 
 /** The voice that Android has on this phone. Only one that speaks without the internet is taken: what somebody wrote for a morning is not sent to anybody to be read out. */
@@ -31,8 +35,7 @@ class PhoneMouth(private val c: Context) : Mouth {
             val t = open() ?: return
             t.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             for (part in parts(text)) {
-                val v = runCatching { t.voices }.getOrNull().orEmpty().filter { !it.isNetworkConnectionRequired && it.locale.language == part.second && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
-                val best = v.sortedWith(compareByDescending<android.speech.tts.Voice> { it.locale.country == "IN" }.thenByDescending { it.quality }).firstOrNull() ?: continue
+                val best = voice(t, part.second) ?: continue
                 t.voice = best
                 val done = CompletableDeferred<Unit>()
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -53,9 +56,22 @@ class PhoneMouth(private val c: Context) : Mouth {
         return t.takeIf { withTimeoutOrNull(4_000) { ready.await() } == true }
     }
 
+    /** The best voice of this phone for a language. A speaking service that has only just begun does not know its voices at once: it is asked for some seconds. */
+    private suspend fun voice(t: TextToSpeech, code: String): Voice? {
+        repeat(TRIES) { n ->
+            if (n > 0) delay(300)
+            val all = runCatching { t.voices }.getOrNull().orEmpty().filter { !it.isNetworkConnectionRequired && it.locale.language == code && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+            all.sortedWith(compareByDescending<Voice> { it.locale.country == "IN" }.thenByDescending { it.quality }).firstOrNull()?.let { return it }
+        }
+        return null
+    }
+
+    override suspend fun has(code: String): Boolean = try { open()?.let { voice(it, code) } != null } finally { stop() }
+
     override fun stop() { val t = engine; engine = null; runCatching { t?.stop() }; runCatching { t?.shutdown() } }
 
     internal companion object {
+        private const val TRIES = 10
         private fun tamil(x: Char) = x in '\u0b80'..'\u0bff'
         /** The sentences with the language of each: Tamil letters need a Tamil voice. */
         fun parts(text: String): List<Pair<String, String>> {
@@ -79,6 +95,8 @@ internal object MorningVoice {
     private var work: Job? = null
 
     fun say(c: Context, text: String): Job { hush(); val app = c.applicationContext; val m = mouth(app); at = m; return app.graph.scope.launch { m.say(text) }.also { work = it } }
+    /** Looks the evening before whether there is a voice. The phone's speaking service begins to fetch one by itself when it is asked for the first time. */
+    suspend fun ready(c: Context): Boolean = mouth(c.applicationContext).has(Locale.ENGLISH.language)
     /** What is said to somebody who is coming: only what the page may show, too. */
     fun greeting(who: String?, text: String): String = buildString {
         append("Good morning. "); if (who != null) append("$who wakes you. ")
