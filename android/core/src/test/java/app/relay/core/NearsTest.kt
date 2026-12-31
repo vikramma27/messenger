@@ -82,6 +82,26 @@ class NearsTest {
         a.e.tx { with(a.e.chats) { say(chat(b.id)!!, NearSign(Nears.PATCH, a.e.now(), target = p.id, text = "Another", kind = 1)); say(chat(b.id)!!, NearSign(Nears.PATCH, a.e.now(), target = "../x", kind = 1)); say(chat(b.id)!!, NearSign("something new", a.e.now())) } }
         a.e.chats.send(b.id, "Mark"); until("read") { b.e.tx { latest(a.id, 30).any { it.message.body == "Mark" } } }; assertEquals("a changed app adds none", Nears.A_DAY, b.book(a).patches.size); assertEquals("For listening", b.book(a).patches.first { it.id == p.id }.text)
     }
+    /** One number for both, whoever sewed; also when one of them has deleted the chat, and when a changed app says nonsense. */
+    @Test fun theThankYousOfBothAreCountedTogether() = runBlocking {
+        val (a, b) = pair(); a.e.nears.thank(b.id, 0, ""); a.e.nears.thank(b.id, 1, ""); until("two came") { b.book(a).sewn == 2 }; b.e.nears.thank(a.id, 2, ""); until("three on both") { a.book(b).sewn == 3 && b.book(a).sewn == 3 }
+        a.e.tx { put(Kv(Nears.KEY + b.id, json.encodeToString(NearBook.serializer(), NearBook()).encodeToByteArray())) }; assertEquals("the chat was deleted here", 0, a.book(b).sewn)
+        b.e.nears.thank(a.id, 3, ""); until("the number comes back") { a.book(b).sewn == 4 }; a.e.nears.thank(b.id, 0, ""); until("and goes on") { b.book(a).sewn == 5 && a.book(b).sewn == 5 }
+        a.e.tx { with(a.e.chats) { say(chat(b.id)!!, NearSign(Nears.PATCH, a.e.now(), target = newId(), kind = 1, n = Int.MAX_VALUE)); say(chat(b.id)!!, NearSign(Nears.PATCH, a.e.now(), target = newId(), kind = 1, n = -9)) } }
+        until("both came") { b.book(a).patches.size == 7 }; assertEquals("never without end", Nears.MOST, b.book(a).sewn)
+    }
+    @Test fun oneNoIsEnoughForBoth() = runBlocking {
+        val (a, b) = pair(); assertTrue(a.book(b).counting); b.e.nears.count(a.id, false); until("off on both") { !a.book(b).counting && !b.book(a).counting }
+        a.e.nears.thank(b.id, 0, ""); until("a patch still comes") { b.book(a).patches.size == 1 }
+        b.e.nears.count(a.id, true); until("on again") { a.book(b).counting }; assertEquals("none was lost", 1, a.book(b).sewn)
+    }
+    /** Two sew at the same moment; and more than the list keeps. */
+    @Test fun noneIsForgottenWhenTheListIsFull() = runBlocking {
+        val (a, b) = pair(); val old = (1..Nears.MANY).map { Patch("old-%04d".format(it), it % 2 == 0, 0, "", it.toLong()) }
+        a.e.tx { put(Kv(Nears.KEY + b.id, json.encodeToString(NearBook.serializer(), NearBook(patches = old)).encodeToByteArray())) }; b.e.tx { put(Kv(Nears.KEY + a.id, json.encodeToString(NearBook.serializer(), NearBook(patches = old)).encodeToByteArray())) }
+        assertEquals(Nears.MANY, a.book(b).sewn); a.e.nears.thank(b.id, 0, ""); b.e.nears.thank(a.id, 0, ""); until("both on both") { a.book(b).sewn == Nears.MANY + 2 && b.book(a).sewn == Nears.MANY + 2 }; assertEquals(Nears.MANY, a.book(b).patches.size)
+    }
+
     @Test fun nothingWorksWithoutAConnectionAndNothingIsLeftBehind() = runBlocking {
         val (a, b) = pair(); a.e.nears.support(b.id, true); until("seen") { b.book(a).theirs.support > 0 }
         b.e.chats.block(a.id, true); assertTrue(runCatching { b.e.nears.support(a.id, true) }.isFailure); b.e.chats.block(a.id, false)

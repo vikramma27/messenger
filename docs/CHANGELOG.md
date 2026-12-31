@@ -12,6 +12,8 @@ When Blomp is full, new photos and files go on in your Google Drive, if you keep
 
 Good morning can go out at sunrise and good night at sunset. The phone works the times out itself, for a city that you choose or for about where it is, and the place never leaves it.
 
+Thank-you patches are counted, for the two together: a cloth on the loom grows with each, from a ribbon to a sail. Who gave how many is not said, and one no is enough to switch it off for both.
+
 Phones of Xiaomi, Samsung, Oppo, OnePlus, Vivo, Motorola, Nokia, Tecno and their sisters stop apps by rules of their own. Under Settings, Connection, the app now says for the phone it is on which switches to set, and opens their pages.
 
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.

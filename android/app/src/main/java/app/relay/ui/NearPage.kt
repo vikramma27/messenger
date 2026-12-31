@@ -263,8 +263,9 @@ fun NearPage(chat: String) {
             Card { val (t, n) = suitsWords(b, LocalDate.now().toEpochDay()) { minuteWords(c, it) }; Item(t, n, R.drawable.ic_call) }
             Section("Thank-you patches")
             Card {
-                if (b.patches.isEmpty()) Say("For something $name did. Each one is sewn onto a cloth that you both see. Nobody counts them.", Type.body, Modifier.padding(16.dp), Ui.c.text2)
+                if (b.patches.isEmpty()) Say("For something $name did. Each one is sewn onto a cloth that you both see.", Type.body, Modifier.padding(16.dp), Ui.c.text2)
                 else FlowRow(Modifier.padding(12.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(12.dp)) { b.patches.asReversed().forEach { p -> androidx.compose.runtime.key(p.id) { PatchTile(p, name, p.at >= opened) } } }
+                ThankCloth(b, name) { on -> a.run { engine.nears.count(chat, on) } }
                 Button("Sew on a thank-you", Modifier.fillMaxWidth().padding(16.dp), Btn.TONAL, icon = R.drawable.ic_add) { asks = "patch" }
             }
         }

@@ -67,3 +67,15 @@ The times were compared on 31 December 2026 with those of the US Naval Observato
 | The location is not allowed | a city is chosen; Android is asked only when the person wants the place of the phone, and only for the rough one | `NearAppTest.whereThePhoneIsOnlyAfterAYes`, `NearAppTest.theGreetingGoesWithTheSunOfACity` |
 | A city that is not in the list | it is said that a larger one nearby is close enough | `NearAppTest.theGreetingGoesWithTheSunOfACity` |
 | The other person | never learns the place | `SunTest.aGreetingGoesWithTheSun` |
+
+## Thank-yous counted for the two
+
+| Case | What holds | Proof |
+|---|---|---|
+| Both sew, also at the same moment | one number, the same on both phones | `NearsTest.theThankYousOfBothAreCountedTogether`, `NearsTest.noneIsForgottenWhenTheListIsFull` |
+| One of the two does not want it | no number on either phone, the patches stay; on again, none was lost | `NearsTest.oneNoIsEnoughForBoth`, `NearAppTest.theClothOfTheTwoGrows` |
+| More than two hundred | the list keeps the last two hundred, the number goes on | `NearsTest.noneIsForgottenWhenTheListIsFull` |
+| One deleted the chat | with the next patch the number is the same on both again | `NearsTest.theThankYousOfBothAreCountedTogether` |
+| A changed app says a number beyond reason, or below nothing | it is held within bounds | `NearsTest.theThankYousOfBothAreCountedTogether` |
+| None yet, one, and after the last piece of cloth | there are words for each | `NearAppTest.theClothHasWordsForEveryNumber` |
+| A narrow phone with large letters at night | everything can be read | `NearAppTest.theClothOnTheNarrowestPhone` |
