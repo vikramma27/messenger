@@ -25,6 +25,7 @@
 | Somebody speaks without a pause, or is silent for long | a new recognition begins, nothing grows | `FollowTest.aLongTalkAndALongSilenceBeginAnew` |
 | Any rate, one or two channels | 16,000 numbers a second, no hiss folded into the voice | `FollowTest.everyRateBecomesWhatTheRecogniserKnows`, `FollowTest.aVoiceStaysAVoiceAndHissDoesNotBecomeOne` |
 | Small phone, lying down, large letters, dark | the band lies over no picture, face or button | `CaptionLooksTest.theBandLiesOverNothing`, `CaptionLooksTest.theBandOnTheNarrowestPhone`, `CaptionLooksTest.theBandLyingDown`, `CaptionLooksTest.theBandInLargeText` |
+| Tamil, English and both together, letters up to double size | a line stands whole or not at all | `CaptionLooksTest.noLineIsCutInHalf` |
 | A game runs | the board moves down and is not begun anew | `CaptionLooksTest.aGameIsNotCovered` |
 | Locked phone, hidden chat | no words, no name | `CaptionLooksTest.aLockedPhoneShowsNoWords` |
 | The call is in the small window | it says that the other one has captions on | `CaptionLooksTest.theSmallWindowSaysItToo` |
