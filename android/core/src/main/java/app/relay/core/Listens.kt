@@ -19,7 +19,8 @@ import kotlinx.serialization.Serializable
 data class ListenSign(
     val what: String, val room: String, val at: Long = 0, val tracks: List<ListenTrack> = emptyList(), val state: ListenState? = null, val to: Int = 0,
     val a: Long = 0, val b: Long = 0, val c: Long = 0, /** How far the sound is ahead of where it should be, in milliseconds; null: not measured. */ val off: Long? = null, val ear: Int = 0,
-, /** What the sender has measured of the other clock, and at most so far beside it. */ val skew: Long = 0, val sure: Long? = null) : Content
+    /** What the sender has measured of the other clock, and at most so far beside it. */ val skew: Long = 0, val sure: Long? = null,
+) : Content
 
 /** A piece of music in the room: the file number [n] of the message [guid], which both have in the chat. [at]: when it was added. */
 @Serializable data class ListenTrack(val guid: String, val n: Int = 0, val millis: Long = 0, val at: Long = 0) { val key get() = "$guid#$n" }
