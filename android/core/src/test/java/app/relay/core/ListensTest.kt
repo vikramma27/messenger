@@ -177,7 +177,7 @@ class ListensTest {
     }
     @Test fun overASlowLineTheGuessIsWorseAndItSaysSo() = runBlocking {
         val (a, b) = pair(true); val g = a.song(b); both(a, b, g); b.wire!!.lag = 120; val x = PlayedVoice(); val y = PlayedVoice(); val jobs = listOf(follow(a, b, x), follow(b, a, y)); a.e.listens.measure(b.id); b.e.listens.measure(a.id)
-        a.e.listens.play(b.id); until("both play") { x.plays && y.plays }; delay(8_000); val d = apart(x, y); val sure = b.e.listens.link(a.id).sure!! + a.e.listens.link(b.id).sure!!; said("120 ms slower one way only, promised within $sure", d); assertTrue("$d", d[d.size * 95 / 100] <= sure + 40); jobs.forEach { it.cancelAndJoin() }
+        a.e.listens.play(b.id); until("both play") { x.plays && y.plays }; a.e.listens.ask(b.id); b.e.listens.ask(a.id); delay(8_000); val d = apart(x, y); val sure = a.e.listens.link(b.id).sure!!; assertEquals("both promise the same", sure, b.e.listens.link(a.id).sure); said("120 ms slower one way only, promised within $sure", d); assertTrue("$d", d[d.size * 95 / 100] <= sure + 20); jobs.forEach { it.cancelAndJoin() }
     }
     @Test fun aDamagedFileSaysSoAndTheOtherOneHears() = runBlocking {
         val (a, b) = pair(); val g = a.song(b); both(a, b, g); val x = PlayedVoice(); val jobs = listOf(follow(a, b, x), follow(b, a, PlayedVoice(broken = true))); a.e.listens.play(b.id); until("told") { b.e.listens.ask(a.id); a.e.listens.link(b.id).ear == ListenEar.BROKEN }; until("the other one hears it") { x.plays }; jobs.forEach { it.cancelAndJoin() }

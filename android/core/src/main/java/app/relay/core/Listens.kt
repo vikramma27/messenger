@@ -19,7 +19,7 @@ import kotlinx.serialization.Serializable
 data class ListenSign(
     val what: String, val room: String, val at: Long = 0, val tracks: List<ListenTrack> = emptyList(), val state: ListenState? = null, val to: Int = 0,
     val a: Long = 0, val b: Long = 0, val c: Long = 0, /** How far the sound is ahead of where it should be, in milliseconds; null: not measured. */ val off: Long? = null, val ear: Int = 0,
-) : Content
+, /** What the sender has measured of the other clock, and at most so far beside it. */ val skew: Long = 0, val sure: Long? = null) : Content
 
 /** A piece of music in the room: the file number [n] of the message [guid], which both have in the chat. [at]: when it was added. */
 @Serializable data class ListenTrack(val guid: String, val n: Int = 0, val millis: Long = 0, val at: Long = 0) { val key get() = "$guid#$n" }
@@ -46,12 +46,21 @@ data class ListenBook(
     fun track(key: String = state.track) = tracks.find { it.key == key }
 }
 
-/** What this phone has measured of the other one. [skew]: their clock less this one's; [sure]: at most so far beside it; null: not measured yet. */
-data class ListenLink(val skew: Long = 0, val sure: Long? = null, val off: Long? = null, val ear: Int = ListenEar.QUIET, /** When their last answer came, on the clock of the room. */ val heard: Long = 0, val trips: List<Trip> = emptyList()) {
+/**
+ * What is known of the other phone's clock and sound. Both phones measure, and both use the measurement with the smaller doubt, [mine] or [theirs]: then they
+ * err in the same way, and the doubt that is shown holds on both.
+ */
+data class ListenLink(val mine: Guess? = null, val theirs: Guess? = null, val off: Long? = null, val ear: Int = ListenEar.QUIET, /** When their last answer came, on the clock of the room. */ val heard: Long = 0, val trips: List<Trip> = emptyList()) {
+    /** [skew]: their clock less this one's; [sure]: at most so far beside it. */
+    data class Guess(val skew: Long, val sure: Long)
     class Trip(val at: Long, val long: Long, val skew: Long)
-    internal fun with(t: Trip): ListenLink {
-        val all = (trips + t).filter { t.at - it.at < FRESH }.takeLast(12); val best = all.minBy { it.long } // the quickest way there and back leaves the least to guess
-        return copy(skew = best.skew, sure = best.long / 2, heard = t.at, trips = all)
+    private val best get() = listOfNotNull(mine, theirs).minByOrNull { it.sure }
+    val skew get() = best?.skew ?: 0
+    /** Null: not measured yet. */
+    val sure get() = best?.sure
+    fun with(t: Trip): ListenLink {
+        val all = (trips + t).filter { t.at - it.at < FRESH }.takeLast(12); val quick = all.minBy { it.long } // the quickest way there and back leaves the least to guess
+        return copy(mine = Guess(quick.skew, (quick.long + 1) / 2), heard = t.at, trips = all)
     }
     private companion object { const val FRESH = 5 * 60_000L }
 }
@@ -85,7 +94,7 @@ class Listens internal constructor(private val e: Engine) {
     fun tell(chat: String, off: Long?, ear: Int) { told[chat] = off to ear }
 
     /** Between a press and its sound, so that both phones can begin at the same moment. */
-    private fun lead(chat: String) = link(chat).sure?.let { (it * 2 + 300).coerceIn(400, 1_500) } ?: 800L
+    private fun lead(chat: String) = link(chat).let { l -> listOfNotNull(l.mine, l.theirs).maxOfOrNull { it.sure } }?.let { (it * 2 + 300).coerceIn(400, 1_500) } ?: 800L
 
     private val name get() = e.need().let { "${it.id}/${it.device}" }
 
@@ -97,7 +106,7 @@ class Listens internal constructor(private val e: Engine) {
     /** Several times in a row: the quickest way there and back counts. */
     suspend fun measure(chat: String) { repeat(6) { ask(chat); delay(350) } }
 
-    private fun sign(chat: String, b: ListenBook, what: String, to: Int = 0) = told[chat].let { t -> ListenSign(what, b.room, to = to, off = t?.first, ear = t?.second ?: ListenEar.QUIET) }
+    private fun sign(chat: String, b: ListenBook, what: String, to: Int = 0) = told[chat].let { t -> ListenSign(what, b.room, to = to, off = t?.first, ear = t?.second ?: ListenEar.QUIET, skew = link(chat).mine?.skew ?: 0, sure = link(chat).mine?.sure) }
 
     // ---- what a person does
 
@@ -224,12 +233,12 @@ class Listens internal constructor(private val e: Engine) {
             "no" -> if (same) { keep(chat, b.copy(refused = true, knows = true)); after { e.emit(Event.Listen(chat, "no")) } }
             "gone" -> if (same && b.partner == 0) { shut(chat, b); after { e.emit(Event.Listen(chat, "closed")) } }
             "ask" -> if (same && b.inside) {
-                link(chat) { it.copy(off = s.off, ear = s.ear) }
+                link(chat) { it.copy(off = s.off, ear = s.ear, theirs = s.guess()) }
                 after { e.whisper(listOf(chat), sign(chat, b, "answer", device).copy(a = s.a, b = got, c = clock())) }
             }
             "answer" -> if (same && b.inside && device == b.partner) {
                 val long = (got - s.a) - (s.c - s.b)
-                if (long in 0..10_000) link(chat) { it.with(ListenLink.Trip(got, long, ((s.b - s.a) + (s.c - got)) / 2)).copy(off = s.off, ear = s.ear) }
+                if (long in 0..10_000) link(chat) { it.with(ListenLink.Trip(got, long, ((s.b - s.a) + (s.c - got)) / 2)).copy(off = s.off, ear = s.ear, theirs = s.guess()) }
             }
         }
     }
@@ -239,6 +248,8 @@ class Listens internal constructor(private val e: Engine) {
         shut(chat, b, old = true); after { e.emit(Event.Listen(chat, "old")) }
     }
     internal fun Tx.forgetRoom(chat: String) = dropKv(KEY + chat)
+
+    private fun ListenSign.guess() = sure?.takeIf { it in 0..10_000 }?.let { ListenLink.Guess(-skew, it) }
 
     /** A press from the future would count for ever. */
     private fun ListenSign.pressed(now: Long) = at in 1..now + Engine.HOUR && now - at < IDLE && (state == null || state.at <= now + Engine.HOUR)
