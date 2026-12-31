@@ -191,12 +191,14 @@ class Updates(private val g: Graph) {
         /** This app, the version that was promised, and signed with the same key. Android looks at the key again itself. */
         private fun same(c: Context, f: File, code: Long): Boolean {
             val m = c.packageManager
-            val x = m.getPackageArchiveInfo(f.path, KEYS) ?: return false
+            val x = m.getPackageArchiveInfo(f.path, FILE_KEYS) ?: return false
             val own = keys(m.getPackageInfo(c.packageName, KEYS))
             return x.packageName == c.packageName && PackageInfoCompat.getLongVersionCode(x) == code && own.isNotEmpty() && keys(x) == own
         }
         @Suppress("DEPRECATION") private val KEYS = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
-        @Suppress("DEPRECATION") private fun keys(p: PackageInfo): Set<String> = (if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.apkContentsSigners else p.signatures).orEmpty().mapTo(HashSet()) { it.toCharsString() }
+        /** Android 9 and 10 look at the signature of a file only when they are asked in the old way too; else they say that nobody signed it. */
+        @Suppress("DEPRECATION") internal val FILE_KEYS = KEYS or PackageManager.GET_SIGNATURES
+        @Suppress("DEPRECATION") internal fun keys(p: PackageInfo): Set<String> = ((if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.apkContentsSigners else null) ?: p.signatures).orEmpty().mapTo(HashSet()) { it.toCharsString() }
 
         @SuppressLint("RequestInstallPackagesPolicy") // the app is not in a shop: this is how it stays up to date
         private fun session(c: Context, f: File) {

@@ -25,6 +25,7 @@
 | The file about the newest version is strange, too large or not there | it is no version; nothing is fetched | `UpdatesTest.aStrangeFileIsNoVersion` |
 | No network, or it breaks off | what is known stays known, and the download goes on where it stopped | `UpdatesTest.withoutANetworkWhatIsKnownStays` |
 | The installer is damaged, another app, or signed by somebody else | thrown away, never handed to Android | `UpdatesTest.anotherAppOrAnotherSizeIsThrownAway` |
+| Android 9 and 10 say of a right installer that nobody signed it | they are asked in the old way too; before, no update could be installed there | `UpdatesTest.whoSignedAFileIsAskedInBothWays`, and the visit on Android 10 |
 | The new version needs a newer Android | it is not offered | `UpdatesTest.aVersionForANewerAndroidIsNotOffered` |
 | Somebody uses the app, or a wake-up is near | the installation waits | `UpdatesTest.byItselfOnlyWhatIsSwitchedOnAndOnlyWhenItIsQuiet` |
 | Android wants to ask first | one notification, not one every six hours | `UpdatesTest.androidsQuestionComesOnceAndNotEverySixHours` |

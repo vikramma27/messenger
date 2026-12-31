@@ -78,6 +78,13 @@ class UpdatesTest {
         Updates.fits = { _, _, _ -> true }; Updates.fetch = { f, _, _ -> f.writeText("1234567") }; u.load(); assertEquals(State.Failed(Why.DAMAGED, next), u.state.value)
         Updates.fetch = { _, _, _ -> throw IllegalStateException("damaged") }; u.load(); assertEquals(State.Failed(Why.DAMAGED, next), u.state.value); u.install(); assertEquals("nothing goes to Android", 0, handed)
     }
+    /** Android 9 and 10 said of a right installer that nobody signed it, and it was thrown away (seen on Android 10). */
+    @Suppress("DEPRECATION")
+    @Test fun whoSignedAFileIsAskedInBothWays() {
+        assertTrue(Updates.FILE_KEYS and android.content.pm.PackageManager.GET_SIGNATURES != 0)
+        val file = android.content.pm.PackageInfo().apply { signatures = arrayOf(android.content.pm.Signature("abcd")) }
+        assertEquals(setOf("abcd"), Updates.keys(file)); assertTrue(Updates.keys(android.content.pm.PackageInfo()).isEmpty())
+    }
     @Test fun byItselfOnlyWhatIsSwitchedOnAndOnlyWhenItIsQuiet() = runBlocking {
         fun set(f: (Settings) -> Settings) = rule.work { e.save(f) }
         u.look(); u.byItself(e); assertEquals("switched off", State.Found(next), u.state.value)
