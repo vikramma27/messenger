@@ -54,6 +54,7 @@ def rung(due, title='wakes you'):
     until('it rings', lambda: title in notes(A), 40); late = now() - due; print(f'rings {late} s after its minute'); assert -2 <= late <= 25, late
     until('the page stands there', lambda: 'MorningActivity' in sh('dumpsys activity activities | grep -E "ResumedActivity|topResumed"', ok=False), 20)
     time.sleep(2); x = sounds(); print('sound:', x[:2])
+    if not x: print(sh("dumpsys audio | grep -E 'ID:|AudioPlaybackConfiguration|USAGE_' | head -30", ok=False)); print(sh("dumpsys media.audio_flinger | grep -iE 'Output thread|Standby|tracks|active|^ +[0-9]+ ' | head -60", ok=False)[:5000])
     if not x: print('\n'.join('   < ' + l.strip()[:220] for l in sh('dumpsys audio', ok=False).splitlines() if 'piid' in l or 'player' in l.lower())[-5000:]); print('\n'.join('   < ' + l[:220] for l in sh('logcat -d -v time', ok=False).splitlines() if re.search(r'AudioTrack|AudioFlinger|APM|bells|MorningS', l))[-5000:]); print(sh('dumpsys audio | grep -A8 STREAM_ALARM', ok=False)[:700])
     assert x, 'the page stands there, and nothing sounds'
 def awake():
