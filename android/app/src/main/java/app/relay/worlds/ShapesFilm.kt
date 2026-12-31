@@ -46,7 +46,8 @@ internal object ShapesFilm {
     const val FPS = 30
 
     /** How large the film is: its shorter side about [short], in the shape of what was seen, in steps of 16 as encoders like it. */
-    fun size(w: Float, h: Float, short: Int): Pair<Int, Int> { val k = short / min(w, h); fun even(x: Float) = (Math.round(x * k / 16f) * 16).coerceAtLeast(16); return even(w) to even(h) }
+    fun size(w: Float, h: Float, short: Int): Pair<Int, Int> { val k = short / min(w, h); return even(w * k) to even(h * k) }
+    private fun even(x: Float) = (Math.round(x / 16f) * 16).coerceAtLeast(16)
 
     /**
      * Plays the [take] once more, picture by picture, into [to]. When one way fails, the next one begins from the start; [share] goes from 0 to 1.
