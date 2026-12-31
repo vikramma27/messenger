@@ -262,7 +262,7 @@ def linked(where):
     end = time.time() + 40
     while True:
         w = words()
-        if any(x == 'On hold' or re.fullmatch(r'\d+:\d\d(:\d\d)?', x) for x in w) and not any(x.startswith(('Connecting', 'Reconnecting', 'Calling', 'Ringing')) for x in w): print(where, 'is in the call:', w[:12], flush=True); return
+        if any(x.startswith('On hold') or re.fullmatch(r'\d+:\d\d(:\d\d)?', x) for x in w) and not any(x.startswith(('Connecting', 'Reconnecting', 'Calling', 'Ringing')) for x in w): print(where, 'is in the call:', w[:12], flush=True); return
         assert time.time() < end, f'{where} is not in the call: {w[:20]}'
         time.sleep(1)
 def bothways():

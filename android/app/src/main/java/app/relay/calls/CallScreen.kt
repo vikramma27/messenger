@@ -104,6 +104,7 @@ import app.relay.ui.Avatar
 import app.relay.ui.Btn
 import app.relay.ui.Button
 import app.relay.ui.Choice
+import app.relay.ui.CordMark
 import app.relay.ui.Field
 import app.relay.ui.Glyph
 import app.relay.ui.IconBtn
@@ -231,7 +232,7 @@ private fun status(c: Call): String = when (c.stage) {
     Stage.JOINING -> "Connecting…"
     Stage.LOST -> "Reconnecting…"
     Stage.OVER -> c.note.ifEmpty { "Call ended" }
-    Stage.ON -> if (c.waits) "On hold" else elapsed(c)
+    Stage.ON -> if (c.held) "On hold" else if (c.rests) "On hold, on another call" else elapsed(c)
 }
 
 /** Does the line of a call stand over the pages? Not over a table, which shows its own strip for the call, unless somebody asks to another one. */
@@ -530,7 +531,7 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
                 Button("Back to this call", kind = Btn.TEXT, small = true) { a.graph.calls.resume() }
             }
             else if (c.stage == Stage.ON && c.rests) Row(Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface2).padding(horizontal = 14.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Glyph(R.drawable.ic_pause, size = 18.dp, tint = Ui.c.text2)
+                CordMark(Ui.dye.solid)
                 Say(holdWords(c), Type.bodySmall, Modifier.weight(1f).padding(vertical = 10.dp), Ui.c.text)
             }
         }
@@ -623,7 +624,7 @@ private fun Sharing(onStop: () -> Unit) = Row(Modifier.fillMaxWidth().clip(Shape
 }
 
 /** The others wait, this phone does not: said with the reason, for nobody hears what is spoken now. */
-internal fun holdWords(c: Call) = (if (c.many) "Everybody else has" else "${c.name} has") + " put the call on hold. Nobody hears you until it goes on."
+internal fun holdWords(c: Call) = (if (c.many) "Everybody else is" else "${c.name} is") + " on another call. This one is on hold, and nobody hears you until it goes on."
 
 private fun quality(c: Call) = when { c.stage != Stage.ON -> " "; c.waits -> " "; c.others.isEmpty() -> "Waiting for the others"; c.others.any { it.rests } -> "Weak connection, picture paused"; c.weak -> "Weak connection"; c.helps > 0 -> "Your phone connects others in this call"; else -> "Good connection · Encrypted" }
 
@@ -701,7 +702,7 @@ private fun beats(on: Boolean): androidx.compose.runtime.LongState {
     return t
 }
 
-private fun place(s: Seat) = when (s.place) { Place.ASKED -> "calling"; Place.RINGING -> "ringing"; Place.JOINING -> "connecting"; Place.ON -> if (s.held) "on hold" else if (s.muted) "muted" else ""; Place.LOST -> "reconnecting"; Place.GONE -> "not in the call" }
+private fun place(s: Seat) = when (s.place) { Place.ASKED -> "calling"; Place.RINGING -> "ringing"; Place.JOINING -> "connecting"; Place.ON -> if (s.held) "on hold, on another call" else if (s.muted) "muted" else ""; Place.LOST -> "reconnecting"; Place.GONE -> "not in the call" }
 /** What the list of everybody adds: through whose phone they are reached. */
 private fun reached(s: Seat) = listOfNotNull(place(s).ifEmpty { null }, if (s.place == Place.ON && s.through.isNotEmpty()) "reached through ${s.through}" else null).joinToString(", ")
 
@@ -922,7 +923,7 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
         if (c.many && c.seats.any { !it.here }) Item("Ring the others again", c.seats.filter { !it.here }.joinToString(", ") { it.name }, R.drawable.ic_group_add) { more = false; calls.ringAgain() }
         if (c.others.size < c.most - 1) Item("Add somebody", if (c.group) "Somebody from the group" else "One of your contacts joins the call", R.drawable.ic_person_add) { more = false; a.run { adding = calls.candidates() } }
         if (c.sharing) Item("Stop sharing your screen", null, R.drawable.ic_screen_share) { more = false; onShare(false) }
-        if (c.many) c.others.forEach { s -> Item(s.name, if (s.rests) "Weak connection, picture paused" else if (s.weak) "Weak connection" else if (s.held) "On hold" else if (s.muted) "Muted" else "In the call", R.drawable.ic_person) }
+        if (c.many) c.others.forEach { s -> Item(s.name, if (s.rests) "Weak connection, picture paused" else if (s.weak) "Weak connection" else if (s.held) "On hold, on another call" else if (s.muted) "Muted" else "In the call", R.drawable.ic_person) }
     }
     CaptionSheet(c)
     if (games) Sheet({ games = false }, own = true) {

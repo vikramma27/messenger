@@ -151,7 +151,7 @@ class OutsideEdgesTest {
         // the same when it waits at the other end
         rule.runOnUiThread { c.held = false; c.seats.forEach { it.held = true; it.device = 1; it.place = app.relay.calls.Place.ON } }
         assertTrue("there are others", c.rests); val there = rule.work { out.notification(c) }
-        assertTrue(said(there), "On hold" in said(there)); assertFalse(there.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertTrue(said(there), "On hold, on another call" in said(there)); assertFalse(there.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
     }
 
     /** Android wants the call's sign at once, before the app can ask its database: until then it names nobody. A hidden chat stays unnamed. */

@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import app.relay.R
 import app.relay.core.Bond
 import app.relay.core.ChatItem
@@ -143,6 +144,15 @@ internal fun rememberWords(c: Call): Words {
         if (open) a.graph.calls.telling = c.chat
         onPauseOrDispose { if (a.graph.calls.telling == c.chat) a.graph.calls.telling = null }
     }
+    // Whoever comes back from the chat has seen what stands there, and what they sent from it: none of it comes up as new here, and none makes its sound.
+    val activity = LocalContext.current as? Activity
+    LifecycleResumeEffect(c) {
+        val looks = if (!c.away) null else lifecycleScope.launch {
+            if (c.from >= 0) a.engine.tx { knownSince(c.chat, c.from) }.forEach { if (it.guid !in c.told) c.told += it.guid; if (it.id > c.heard) c.heard = it.id }
+            c.away = false
+        }
+        onPauseOrDispose { looks?.cancel(); if (activity?.isChangingConfigurations != true) c.away = true }
+    }
     val newest = all.firstOrNull { !it.message.mine }?.message
     LaunchedEffect(newest?.id, open, near) {
         if (newest == null || !open || near) return@LaunchedEffect // with the phone at the ear nobody has read it
@@ -150,8 +160,9 @@ internal fun rememberWords(c: Call): Words {
         a.engine.chats.readFrom(c.chat, from)
     }
     val tap = haptics()
-    LaunchedEffect(newest?.id) {
+    LaunchedEffect(newest?.id, c.away) {
         val id = newest?.id ?: return@LaunchedEffect
+        if (c.away) return@LaunchedEffect
         if (id > c.heard) { c.heard = id; tap.play(Tap.PICK); a.graph.calls.wrote() } // also at the ear: somebody has written
     }
     return remember(x, all, open, near, writable) { Words(x, all, open, near, writable) }
@@ -203,7 +214,7 @@ internal fun WordsOver(c: Call, w: Words, most: Dp, home: () -> Unit, modifier: 
             }
         } else shown.take(3).asReversed().forEach { m ->
             key(m.message.guid) {
-                val fresh = m.message.guid !in c.told
+                val fresh = m.message.guid !in c.told && !c.away
                 val seen = remember { MutableTransitionState(false) }
                 seen.targetState = fresh
                 // Read at the ear is not read: the time begins when the screen can be seen.

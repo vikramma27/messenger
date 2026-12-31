@@ -308,12 +308,13 @@ class CallLooksTest {
         for ((name, theme, scale) in listOf(Triple("light", Theme.LIGHT, 1f), Triple("dark", Theme.DARK, 1f), Triple("large", Theme.LIGHT, 1.6f))) for (asked in listOf(false, true)) for (there in listOf(false, true)) {
             val c = call().also { if (there) it.seats.forEach { s -> s.held = true; s.device = 1 } else it.held = true; if (asked) it.table = TableAsk("room", "secret", "ludo", "Host", false, false, b.id) }
             show(theme, scale) { CallScreen(c, false, false, {}, {}) }
-            val words = if (there) listOf("Host has put the call on hold. Nobody hears you until it goes on.") else listOf("On hold while another call is active", "Back to this call")
+            val words = if (there) listOf("Host is on another call. This one is on hold, and nobody hears you until it goes on.") else listOf("On hold while another call is active", "Back to this call")
             words.forEach { rule.see(it) }; if (there) rule.gone("Back to this call")
             val at = "$look-$name-${if (asked) "asked" else "held"}${if (there) "-there" else ""}"
             rule.shot("call-notice-$at")
             val notices = listOfNotNull(*words.toTypedArray(), "Host has set a table: Homeward".takeIf { asked }, "Join".takeIf { asked }).map { it to box(it) }
-            for (said in listOf("On hold", "Host")) {
+            val state = if (there) "On hold, on another call" else "On hold"
+            for (said in listOf(state, "Host")) {
                 val own = box(said)
                 assertTrue("$at: \"$said\" is seen: $own", own.width > 0 && own.height > 0)
                 for ((what, there) in notices) assertFalse("$at: \"$what\" $there lies on \"$said\" $own", there.overlaps(own))
@@ -323,7 +324,7 @@ class CallLooksTest {
             fun tagged(tag: String) = rule.onAllNodes(hasTestTag(tag), true).fetchSemanticsNodes(false).firstOrNull()?.boundsInRoot
             val face = tagged("call-face")
             if (face == null) assertTrue("$at: a disc without a face lies under the words", tagged("call-cords") == null)
-            else for (said in listOf("On hold", "Host")) assertFalse("$at: the face $face lies under \"$said\" ${box(said)}", face.overlaps(box(said)))
+            else for (said in listOf(state, "Host")) assertFalse("$at: the face $face lies under \"$said\" ${box(said)}", face.overlaps(box(said)))
         }
     }
     @Test fun aNoticeNeverCoversWhoIsCalled() = noticesAndName("tall")

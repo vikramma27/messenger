@@ -498,7 +498,7 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
         val who = person(name, look)
         val asking = c.stage == Stage.ASKING; val loud = asking && !seen
         val b = begin(c, if (loud) Notifier.CALLS else Notifier.ONGOING, name, look, public)
-            .says(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else if (c.waits) "On hold" else if (c.readBy.isNotEmpty()) "Captions are on: your words are written there" else if (c.sharing) "Sharing your screen" else "Call in progress")
+            .says(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else if (c.held) "On hold" else if (c.rests) "On hold, on another call" else if (c.readBy.isNotEmpty()) "Captions are on: your words are written there" else if (c.sharing) "Sharing your screen" else "Call in progress")
         b.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setPriority(if (loud) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
         if (asking) b.call(listOf(Press("Decline", tell(CallService.DECLINE), Press.Kind.NO, R.drawable.ic_call_end), Press("Answer", page(CallActivity.ANSWER, c), Press.Kind.YES, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill)))
             .setFullScreenIntent(page(""), loud).setStyle(incoming(who, CallService.DECLINE, page(CallActivity.ANSWER, c)).setIsVideo(c.video))

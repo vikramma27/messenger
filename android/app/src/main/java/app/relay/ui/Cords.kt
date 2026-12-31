@@ -57,7 +57,7 @@ internal const val OTHER_CALL = "On another call"
 /** Where that has no room: a narrow phone with large letters. */
 internal const val OTHER_CALL_SHORT = "On a call"
 
-/** Whether [who] is in another call now, and lets it be known. Not while they are in one with this phone: then it is this call. */
+/** Whether [who] is in another call now, and lets it be known. In a call with this phone it is this call, unless they have put it on hold: that only another call does. */
 @Composable
 internal fun elsewhere(who: String): Boolean {
     val a = LocalActs.current; val e = a.engine
@@ -66,6 +66,8 @@ internal fun elsewhere(who: String): Boolean {
     val call by a.graph.calls.now.collectAsStateWithLifecycle()
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(until) { while (e.now() < until) delay((until - e.now()).coerceAtLeast(0) + 30); tick++ } // it runs out by itself when nobody says it again
+    val seat = call?.takeIf { it.stage != app.relay.calls.Stage.OVER }?.seats?.find { it.who == who && it.here }
+    if (seat != null) return seat.held
     return remember(until, tick) { until > e.now() } && s.shows(who, true) && call?.seats?.any { it.who == who } != true
 }
 

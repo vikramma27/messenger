@@ -166,7 +166,7 @@ private fun PrivacyPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Card {
         Toggle("Read receipts", "Contacts see when you have read a message or played a voice message. Without it you do not see theirs either.", s.readReceipts) { on -> set { it.copy(readReceipts = on) } }; Line()
         SightRow(s, set); Line()
-        Toggle("On another call", if (s.showsAny) "Contacts who see when you are online see it while you speak on the phone or in another app. Never with whom, and never in which app." else "Goes together with “Online and last seen”.", s.showsAny && s.inCall, enabled = s.showsAny) { on -> set { it.copy(inCall = on) } }; Line()
+        Toggle("On another call", if (s.showsAny) "Contacts who see when you are online see it while you speak on the phone or in another app. Never with whom, and never in which app. Whoever you put on hold for it is told in any case." else "Goes together with “Online and last seen”.", s.showsAny && s.inCall, enabled = s.showsAny) { on -> set { it.copy(inCall = on) } }; Line()
         Toggle("Typing", "Shows the others when you write, and you when they do.", s.typing) { on -> set { it.copy(typing = on) } }; Line()
         FacesForAll(remember { a.engine.faces.ruleFlow() }.collectAsStateWithLifecycle(app.relay.core.FaceRule()).value)
     }

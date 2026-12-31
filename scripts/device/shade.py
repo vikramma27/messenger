@@ -222,7 +222,7 @@ def hold(name):
             b = next((x[3] for x in seen() if bare(x[0]).lower() == 'answer'), None); print('   the key did not take it: touched', b, flush=True); b and touch(b); until('the ordinary call is taken', taken, 10)
         until('the note says that it waits', lambda: 'On hold' in note() and not counts(), 25); time.sleep(3); sh('input keyevent 3'); time.sleep(1.5); panel(); shot('own-on-hold'); panel(False)
         # the other phone says it too: on two real phones it went on saying "Call in progress"
-        phone(1); until('the note of the other phone says it', lambda: 'On hold' in note() and not counts(), 15); e2e.callpage(A); see('put the call on hold'); shot('own-on-hold-there'); phone(2)
+        phone(1); until('the note of the other phone says it', lambda: 'On hold' in note() and not counts(), 15); e2e.callpage(A); see('is on another call'); shot('own-on-hold-there'); phone(2)
     finally: adb('emu', 'gsm', 'cancel', '5550100', ok=False); time.sleep(4)
     if 'On hold' in note():
         sh(f'dumpsys gfxinfo {A} reset', ok=False)

@@ -64,6 +64,18 @@ class OtherCallTest {
     @Config(qualifiers = "w320dp-h640dp-night-xhdpi", fontScale = 1.6f)
     @Test fun alsoOnASmallPhoneAtNight() = everywhere("small-night")
 
+    /** The owner's wish: whoever puts our call on hold does it for another call, and that is said wherever they are seen, also while our call runs. */
+    @Test fun whoPutsUsOnHoldIsOnAnotherCall() {
+        val seat = app.relay.calls.Seat(other.id, "Contact", null).also { it.device = 1; it.place = app.relay.calls.Place.ON }
+        val c = app.relay.calls.Call("c1", other.id, false, false, other.id, "Contact", null, e.now(), false).also { it.seats += seat; it.stage = app.relay.calls.Stage.ON }
+        try {
+            rule.runOnUiThread { bench.graph.calls.now.value = c; rule.activity.nav!!.talk(other.id) }; rule.see("Message"); gone("$OTHER_CALL. ")
+            rule.runOnUiThread { seat.held = true }; rule.see("$OTHER_CALL. "); rule.shot("other-call/hold-chat"); assertEquals(emptyList<String>(), rule.crooked())
+            rule.runOnUiThread { rule.activity.nav!!.home() }; rule.see(OTHER_CALL); rule.shot("other-call/hold-list")
+            rule.runOnUiThread { seat.held = false }; gone(OTHER_CALL)
+        } finally { rule.runOnUiThread { bench.graph.calls.now.value = null } }
+    }
+
     /** Nobody said that it is over: the other phone has died. */
     @Test fun itRunsOutByItself() {
         theyCall(true); rule.see(OTHER_CALL)

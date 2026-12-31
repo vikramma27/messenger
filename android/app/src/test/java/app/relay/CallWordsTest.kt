@@ -148,6 +148,22 @@ class CallWordsTest {
         assertTrue(stays("Yes") >= 6_000 && stays("a".repeat(5_000)) <= 25_000)
     }
 
+    /** The owner's case: a photo came during the call and was seen in the chat. Back on the page of the call it came up as new, and so did what was sent from the chat. */
+    @Test fun whatWasSeenInTheChatIsNotNewOnTheCallPage() {
+        fun leave() { rule.runOnUiThread { rule.activity.setContent { } }; rule.waitForIdle() }
+        val c = call(); show(c); leave()
+        rule.work {
+            val g = b.e.chats.send(me, "", listOf(b.e.media.prepare(app.relay.core.FileKind.IMAGE, "image/jpeg") { it.write(ByteArray(4_000) { i -> (i * 7).toByte() }) }))
+            until("the photo arrives") { e.dao.message(g) != null }; e.chats.read(b.id); e.chats.send(b.id, "Lovely colours")
+        }
+        show(c); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        for (x in listOf("Photo", "Lovely colours")) assertTrue("$x is no news: ${rule.words()}", rule.onAllNodes(androidx.compose.ui.test.hasText(x)).fetchSemanticsNodes(false).isEmpty())
+        rule.shot("words-seen-in-chat")
+        // What came while the page was away and nobody has seen does come up.
+        leave(); says("Are you still there?"); show(c); rule.see("Are you still there?")
+        rule.tap("Write to Contact"); rule.see("Lovely colours") // all of it still stands in the exchange
+    }
+
     /** Seen on two phones: the picture of this one rested on a weak line, and the words about it stood on buttons that had stepped aside. */
     @Test fun somethingNewAboutTheCallBringsTheButtonsBack() {
         val c = call(); show(c)

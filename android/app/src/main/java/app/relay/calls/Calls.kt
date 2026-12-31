@@ -146,6 +146,8 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     internal var heard = 0L
     /** What had its time on the page. */
     internal val told = mutableStateListOf<String>()
+    /** The page of the call was left, and nobody has looked yet what was seen in the chat meanwhile: nothing is shown as new until then. */
+    internal var away by mutableStateOf(false)
     /** The phone is locked under the page of the call: nothing that was written is shown. */
     var shut by mutableStateOf(false)
     /** Begun words went into the chat when the call ended. */

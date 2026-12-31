@@ -40,6 +40,10 @@ The listening room has a queue that both change: add, move, take out, with who a
 
 Voice messages become text, and you can speak to the assistant in English, Tamil or Tanglish, on phones that could not do it before. One download per language serves captions, wake-up answers, voice messages and the assistant. Mistakes happen, many more in Tamil: read before you send.
 
+Who puts a call on hold for another one is seen to be on another call: on the page of the call, in the chat, in the list and in the notification.
+
+A photo or words seen in the chat during a call no longer come up as new, with a sound, on the page of the call. Neither does what was sent from the chat.
+
 ## 1.9.2, 31 December 2026
 
 A new version that the app had only told of, because it was not allowed to install yet or waited for Wi-Fi, was never installed by itself afterwards, only by touch. Now it is, as soon as it is allowed and there.
