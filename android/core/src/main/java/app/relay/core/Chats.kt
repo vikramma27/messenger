@@ -130,7 +130,7 @@ class Chats internal constructor(private val e: Engine) {
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         dropTracesOf(id)
         if (whole) {
-            with(e.wakes) { leave(id) }
+            with(e.wakes) { leave(id) }; with(e.nears) { leave(id) }
             dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id); dropKvStarting("$OLD$id/")
             after { e.emit(Event.Planned) }
             dropChat(id)
@@ -177,6 +177,7 @@ class Chats internal constructor(private val e: Engine) {
     private fun Tx.deliver(c: Chat, guid: String, text: String, files: List<FileRow>, quote: Quote?, extra: Extra, forwarded: Int = 0) {
         val timer = if (extra.memory != null) 0 else c.timer // the journal of a list stays, also where messages disappear
         show(c, guid, MessageKind.TEXT, text, extra.text(), quote.text(), forwarded, timer)
+        if (c.kind == ChatKind.DIRECT) with(e.nears) { spoke(c.id, true) }
         val local = c.kind == ChatKind.SELF && devices(e.need().id).isEmpty() // a note to oneself on the only phone goes nowhere
         say(c, Text(text, files.map { it.ref() }, quote, extra.mentions, extra.link, forwarded, timer, walk = extra.walk, memory = extra.memory), guid, shows = true, ready = files.isEmpty() || local)
         if (files.isNotEmpty()) after { e.media.resume() }

@@ -62,6 +62,12 @@ sealed interface Event {
     data object Planned : Event
     /** Something came of the wake-up [id] that this person asked for, or it was agreed to or refused. */
     data class Woke(val id: String) : Event
+    /** Somebody could use some support ([on]), or took it back. */
+    data class Support(val chat: String, val on: Boolean) : Event
+    /** "I am here": the answer to it. */
+    data class Here(val chat: String) : Event
+    /** A thank-you came. */
+    data class Patched(val chat: String, val patch: Patch) : Event
     /** A scheduled message could not go out; the reason is in it. */
     data class Stuck(val later: Later) : Event
     /** This phone was removed from the account. */
@@ -173,6 +179,7 @@ class Engine(
     internal val moves = Moves(this)
     val together = Together(this)
     val wakes = Wakes(this)
+    val nears = Nears(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)

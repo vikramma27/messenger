@@ -173,6 +173,7 @@ internal class Inbox(private val e: Engine) {
             if (aside) with(e) { because(p.id, Engine.WHY_ADMINS) }
             chat(chat)?.let { c -> if (c.archived && c.mutedUntil < e.now() && !mine) put(c.copy(archived = false)) }
             refresh(chat)
+            if (p.group == null && kind != MessageKind.NOTICE) with(e.nears) { spoke(chat, mine) }
             if (mention) chat(chat)?.let { put(it.copy(mentions = it.mentions + 1)) }
             touchTyping(chat, from, p.at)
             after {
@@ -244,6 +245,7 @@ internal class Inbox(private val e: Engine) {
                 // Somebody with two phones has gone only when both have.
                 e.touch(from) { val on = if (b.online) it.phones + device else it.phones - device; it.copy(online = on.isNotEmpty(), seen = b.seen, phones = on) }
                 seen(from, ts)
+                if (b.online && !mine && e.watched.value) with(e.nears) { together(from) }
                 if (b.online && b.seen == 0L && e.watched.value) after { e.chats.answerPresence(from) }
             }
             is ProfileCard -> if (!mine) contact(from)?.let {
@@ -301,6 +303,7 @@ internal class Inbox(private val e: Engine) {
             is NudgeMark -> with(e.together) { mark(chat, from, b) }
             is WakeState -> with(e.wakes) { if (p.group == null && wake(b.id) == null && !b.gone && (from == e.need().id || contact(from)?.bond == Bond.FRIEND)) with(e.chats) { again(chat) }; if (came(chat, from, b)) insert(MessageKind.WAKE, b.text.take(Wakes.TEXT), b.id) }
             is WakeMark -> with(e.wakes) { mark(chat, from, b) }
+            is NearSign -> if (p.group == null) with(e.nears) { came(chat, mine, b) }
             is SharedAsk -> with(e.together) { asked(chat, from) }
             is ListEntry -> if (list(b.list)?.chat == chat) {
                 val old = item(b.item)
@@ -483,7 +486,7 @@ internal class Inbox(private val e: Engine) {
     companion object {
         const val MAX_FILES = 30
         /** What [newId] makes. */
-        private val OWN_FORM = Regex("[A-Za-z0-9_-]{22}")
+        internal val OWN_FORM = Regex("[A-Za-z0-9_-]{22}")
     }
 }
 
@@ -525,4 +528,4 @@ internal val Content.new get() = this is Text || this is Place || this is Person
     this is ListState || this is WakeState || this is Typing
 /** It only changes something that is there already: where that is gone, nothing begins with it. */
 internal val Content.touches get() = this is EditText || this is Delete || this is OnceOpened || this is Heard || this is Pin || this is React || this is Receipts || this is Typing ||
-    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is WakeMark || this is ListEntry || this is NoteState || this is SharedAsk
+    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is WakeMark || this is NearSign || this is ListEntry || this is NoteState || this is SharedAsk

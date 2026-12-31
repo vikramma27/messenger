@@ -308,12 +308,12 @@ internal class Archive(private val e: Engine) {
         /** So much of the kept stickers a linked phone gets. */
         private const val SHELF_MOST = 64L shl 20
         /** Kept in Kv under a name for each chat or person: pictures of groups, their links and who asks to come in, since when only admins write, refused reminders, and who was a contact before being blocked. */
-        private val BESIDE = listOf("picture/", Joins.LINK, Joins.ASK, Joins.WAIT, Chats.QUIET_AT, Chats.BLOCKED_FROM, Together.REFUSED)
+        private val BESIDE = listOf("picture/", Joins.LINK, Joins.ASK, Joins.WAIT, Chats.QUIET_AT, Chats.BLOCKED_FROM, Together.REFUSED, Nears.KEY)
         /** Comes along to every copy, and on a phone that has some already nothing of its own is replaced. */
         private val ADDED = listOf(Stickers.KEY)
         /** `Recording` is not here on purpose: nothing about a recorded call leaves the phone, neither to the Drive nor to a linked phone. */
         /** What this phone itself put into the person's own cloud, and what it took off its storage: a phone that takes its place has to know, a second one does not. */
-        private val OWN = listOf(Attic.HAS, Space.CLEARED, Wakes.ALWAYS) // the last: which phone rings by itself; two would ring at once
+        private val OWN = listOf(Attic.HAS, Space.CLEARED, Wakes.ALWAYS, Nears.SENDS) // the last: which phone rings by itself; two would ring at once
         private val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "InFolder", "ListRow", "ListItem", "Reminder", "Nudge", "NudgeSeen", WAKE, "Later", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer", WALK)
         /** Left out when only the account, the people and the groups move to a second phone. */
         private val HISTORY = setOf("Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")

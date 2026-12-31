@@ -422,6 +422,7 @@ interface Dao {
     /** In which quarters of an hour (since 1970) something was written: every time zone is whole quarters away from UTC. */
     @Query("SELECT DISTINCT at/900000 FROM Message WHERE chat=:chat AND $HERE AND kind!=${MessageKind.NOTICE}") fun quarters(chat: String): List<Long>
     /** The first message on or after a time, to jump to it. */
+    @Query("SELECT COUNT(*) FROM Message WHERE chat=:chat AND mine=1 AND kind!=${MessageKind.NOTICE} AND at>=:at") fun wroteSince(chat: String, at: Long): Int
     @Query("SELECT guid FROM Message WHERE chat=:chat AND $HERE AND kind!=${MessageKind.NOTICE} AND at>=:at ORDER BY at, id LIMIT 1") fun firstFrom(chat: String, at: Long): String?
     @Transaction @Query("SELECT * FROM Message WHERE starred=1 AND deleted=0 AND $HERE AND chat $SHOWN ORDER BY at DESC") fun starredFlow(): Flow<List<MessageItem>>
     @Query("SELECT * FROM Message WHERE chat=:chat AND pinned>0 AND deleted=0 ORDER BY pinned DESC LIMIT 20") fun pinnedFlow(chat: String): Flow<List<Message>>
