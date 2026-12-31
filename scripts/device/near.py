@@ -20,7 +20,7 @@ def later():
 
 def patch():
     page(A, 'Contact'); e2e.down('Sew on a thank-you'); tap('Sew on a thank-you'); time.sleep(1.5); shot('near-20-choose'); tap('You listened', exact=True); time.sleep(.6); write('What for', 'For the long evening'); hide(); time.sleep(.5); shot('near-21-words'); tap('Sew it on', exact=True); time.sleep(2.5); shot('near-22-sewn')
-    page(B, 'Local User'); e2e.down('Thank-you patches'); time.sleep(1); shot('near-23-theirs'); see('You listened', 30)
+    page(B, 'Local User'); e2e.down('For the long evening'); time.sleep(1); shot('near-23-theirs'); see('For the long evening', 30)
 
 def greetings():
     for pkg, who in ((A, 'Contact'), (B, 'Local User')):
