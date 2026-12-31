@@ -144,6 +144,7 @@ fun Root(host: MainActivity, state: Graph.State) {
                         OldAppsAsk(acts)
                         Notes(acts) // not over the lock: a message such as "... is blocked" says something about the person. It shows after unlocking.
                     }
+                    SosStrip(host.graph)
                     if (cover != null) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) { cover() }
                 }
             }
@@ -197,6 +198,8 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
                     "chat" -> acts.engine.tx { chat(t[1]) }?.let { c -> if (!c.locked) nav.talk(c.id) else { nav.home(); host.confirm("Open a hidden chat") { nav.talk(c.id) } } }
                     "note" -> acts.engine.me.value?.id?.let { me -> val c = acts.engine.tx { with(acts.chats) { notes() } }; if (!c.locked) nav.talk(me, write = true) else { nav.home(); host.confirm("Open a hidden chat") { nav.talk(me, write = true) } } } ?: nav.home()
                     "status" -> { nav.home(); nav.tab = Spot.STATUS; if (t.size > 1) nav.go(Page.Status(t[1])) else nav.tab = Spot.STATUS } // back from it: the place it belongs to
+                    // This person's own SOS, or somebody's: that of a hidden chat behind the lock.
+                    "sos" -> { nav.home(); if (t.size < 2 || t[1] == "safe") nav.go(Page.Sos(t.size > 1)) else acts.engine.tx { chat(t[1]) }?.let { c -> if (!c.locked) nav.go(Page.SosSeen(c.id)) else host.confirm("Open a hidden chat") { nav.go(Page.SosSeen(c.id)) } } }
                     // A reminder that rang: its chat's lists, notes and reminders, behind the lock for a hidden chat.
                     "together" -> acts.engine.tx { chat(t[1]) }?.let { c -> nav.home(); if (!c.locked) nav.go(Page.Together(c.id)) else host.confirm("Open a hidden chat") { nav.go(Page.Together(c.id)) } } ?: nav.home()
                     "near" -> acts.engine.tx { chat(t[1]) }?.let { c -> nav.home(); if (!c.locked) nav.go(Page.Near(c.id)) else host.confirm("Open a hidden chat") { nav.go(Page.Near(c.id)) } } ?: nav.home()
@@ -304,6 +307,8 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Together> { TogetherPage(it.chat) }
             entry<Page.Nudge> { NudgePage(it.chat, it.id) }
             entry<Page.Near> { NearPage(it.chat) }
+            entry<Page.Sos> { SosPage(it.safe) }
+            entry<Page.SosSeen> { SosSeenPage(it.chat) }
             entry<Page.Wake> { WakePage(it.chat, it.id) }
             entry<Page.Waiting> { WaitingPage(it.chat) }
             entry<Page.PickPlace> { PickPlacePage(it.chat) }

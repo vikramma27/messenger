@@ -51,7 +51,7 @@ class PlaceService : Service() {
 
     private fun on() = LocationManagerCompat.isLocationEnabled(getSystemService(LocationManager::class.java))
 
-    private fun note() = graph.notifier.place(dark)
+    private fun note() = graph.notifier.place(dark, waits = shares.value.isEmpty())
         .setOngoing(true).setAutoCancel(false).addAction(R.drawable.ic_stop, "Stop", android.app.PendingIntent.getService(this, 0, Intent(this, PlaceService::class.java).setAction(STOP), android.app.PendingIntent.FLAG_IMMUTABLE)).build()
 
     private fun tell() = runCatching { getSystemService(android.app.NotificationManager::class.java).notify(Notifier.PLACE, note()) }
@@ -66,9 +66,10 @@ class PlaceService : Service() {
             graph.scope.launch { endAll(this@PlaceService) }
             stopSelf(); return START_NOT_STICKY
         }
+        runs = true
         graph.scope.launch {
             if (intent == null) shares.value = graph.engine.chats.liveShares() // Android started it again after ending the app
-            if (shares.value.isEmpty()) { stopSelf(); return@launch }
+            if (shares.value.isEmpty() && !awaited) { stopSelf(); return@launch }
             if (!allowed(this@PlaceService)) { endAll(this@PlaceService); stopSelf(); return@launch }
             listen()
         }
@@ -83,7 +84,8 @@ class PlaceService : Service() {
         if (dark) tell()
         ending?.cancel()
         ending = graph.scope.launch {
-            while (shares.value.isNotEmpty()) {
+            while (shares.value.isNotEmpty() || awaited) {
+                if (shares.value.isEmpty()) { delay(500); if (shares.value.isNotEmpty()) tell(); continue }
                 delay((shares.value.values.min() - graph.engine.now()).coerceAtLeast(500))
                 shares.value = shares.value.filterValues { it > graph.engine.now() }
             }
@@ -92,9 +94,10 @@ class PlaceService : Service() {
     }
 
     /** The message was deleted or the chat can no longer get it: no position is taken for it any more. */
-    private fun over(guid: String) { shares.value -= guid; if (shares.value.isEmpty()) stopSelf() }
+    private fun over(guid: String) { shares.value -= guid; if (shares.value.isEmpty() && !awaited) stopSelf() }
 
     private fun stopAll() {
+        awaited = false
         val now = graph.engine.now()
         shares.value.keys.forEach { g -> graph.scope.launch { stop(this@PlaceService, g, now) } }
         shares.value = emptyMap()
@@ -102,6 +105,7 @@ class PlaceService : Service() {
     }
 
     override fun onDestroy() {
+        runs = false
         ending?.cancel()
         getSystemService(LocationManager::class.java).removeUpdates(listener)
     }
@@ -124,6 +128,20 @@ class PlaceService : Service() {
         fun allowed(c: Context) = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).any { ContextCompat.checkSelfPermission(c, it) == PackageManager.PERMISSION_GRANTED }
 
         fun exact(c: Context) = ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        @Volatile private var runs = false
+        /** An SOS was pressed and the place will be wanted in a moment: the service runs already, for later Android may not let it begin. */
+        @Volatile private var awaited = false
+        fun await(c: Context, on: Boolean) {
+            if (on && !allowed(c)) return
+            awaited = on
+            if (on && !runs) try { ContextCompat.startForegroundService(c, Intent(c, PlaceService::class.java)) } catch (_: Exception) { awaited = false } // then only while the app is open
+        }
+        /** Shares for an SOS: without a sound when Android refuses, and the others then see where it ended. */
+        suspend fun share(c: Context, all: Map<String, Long>) {
+            shares.value += all
+            if (!runs) try { ContextCompat.startForegroundService(c, Intent(c, PlaceService::class.java)) } catch (_: Exception) { all.keys.forEach { stop(c, it) } }
+        }
 
         /** False when Android does not let the sharing start; then it has ended for both sides already. */
         suspend fun start(c: Context, guid: String, until: Long): Boolean {
@@ -157,7 +175,7 @@ class PlaceService : Service() {
             all.forEach { stop(c, it, now) }
             shares.value = emptyMap()
             val n = c.graph.notifier
-            n.show("place-ended", n.placeEnded())
+            n.show("place-ended", n.placeEnded().apply { if (Sos.hushed(c)) setSilent(true) })
         }
 
         private fun providers(m: LocationManager, all: Boolean = false) = (if (all) m.allProviders else m.getProviders(true)).filter { it != LocationManager.PASSIVE_PROVIDER }.let { x -> if ("fused" in x) listOf("fused") else x }

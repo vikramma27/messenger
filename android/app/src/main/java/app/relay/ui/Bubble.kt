@@ -111,6 +111,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
 import app.relay.core.greets
+import app.relay.core.sos
 import app.relay.core.CallEnd
 import app.relay.core.CallNote
 import app.relay.core.Content
@@ -358,7 +359,7 @@ private fun Inside(x: MessageItem, t: Thread, closed: Boolean = false) {
             if (m.reply.isNotEmpty()) { val q = remember(m.reply) { json.decodeFromString(Quote.serializer(), m.reply) }; val acts = LocalActs.current; val nav = LocalNav.current
                 QuoteBlock(q, m.mine, t.name, Modifier.layoutId(FILL).padding(start = 6.dp, end = 6.dp, top = 6.dp), full = true) { if (q.status) acts.run { Stories.open(acts, nav, q) } else t.onQuote(it) } }
             val looks = x.files.filter { (it.kind == FileKind.IMAGE || it.kind == FileKind.VIDEO) && !it.once }
-            memoryOf(m)?.let { if (it.greets()) GreetScene(it, t.fresh(m), Modifier.layoutId(FILL)) else MemoryLine(it, m.chat, quiet, Modifier.layoutId(FILL)) }
+            memoryOf(m)?.let { val sos = it.sos(); if (sos != null) SosLine(sos, m, quiet, Modifier.layoutId(FILL)) else if (it.greets()) GreetScene(it, t.fresh(m), Modifier.layoutId(FILL)) else MemoryLine(it, m.chat, quiet, Modifier.layoutId(FILL)) }
             if (looks.isNotEmpty()) Pictures(x, looks, t, m.body.isEmpty() && looks.size == x.files.size)
             val extra = remember(m.extra) { if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra) }
             // A document, a recording and a picture for one look have room for the time in their last line: no empty line for it below.

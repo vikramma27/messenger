@@ -47,7 +47,7 @@ object Timers {
             Rings.tidy(c, e)
         }
         unlessFull { Morning.plan(c, e) }
-        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }.let { t -> listOfNotNull(t, if (e.me.value == null) null else e.nears.next(System.currentTimeMillis())).minOrNull() }
+        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }.let { t -> listOfNotNull(t, if (e.me.value == null) null else e.nears.next(System.currentTimeMillis()), if (e.me.value == null) null else e.sos.run()?.takeIf { it.counts }?.due?.minus(ahead)).minOrNull() }
             ?.let { if (stuck) maxOf(it, System.currentTimeMillis() + 15 * 60_000L) else it }
         val alarms = c.getSystemService(AlarmManager::class.java)
         val go = PendingIntent.getBroadcast(c, 0, Intent(c, DueReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -103,6 +103,7 @@ object Timers {
     internal suspend fun wake(c: Context, within: Long = 8_500, open: suspend () -> Engine) {
         val whole = withTimeoutOrNull(within) {
             val e = open()
+            Sos.go(c, e)
             remind(c, e)
             greet(c, e)
             if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true || lineless(e)) {
@@ -136,6 +137,9 @@ object Timers {
         e.upkeep()
         e.kick()
     }
+
+    /** What was sent without a network goes as soon as there is one. */
+    internal fun later(c: Context) = goOn(c, LATER, NetworkType.CONNECTED)
 
     /** The work of an alarm, without its few seconds. */
     private fun goOn(c: Context, name: String = DUE, needs: NetworkType = NetworkType.NOT_REQUIRED) {

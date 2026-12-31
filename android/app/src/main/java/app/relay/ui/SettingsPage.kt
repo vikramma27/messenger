@@ -137,7 +137,8 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         val keyed by androidx.compose.runtime.produceState(false, s.backupLast, s.attic) { value = a.engine.account.recoveryKey() != null }
         val health = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis())
         Item("Backup and recovery", backupLine(health, app.relay.work.Backups.last(s), c, place = s.atticPlace), R.drawable.ic_backup, danger = health != null) { nav.go(Page.Backup) }; Line()
-        Item("Devices", "Use your account on a second phone or tablet", R.drawable.ic_devices) { nav.go(Page.Devices) }
+        Item("Devices", "Use your account on a second phone or tablet", R.drawable.ic_devices) { nav.go(Page.Devices) }; Line()
+        Item("Silent SOS", if (app.relay.work.Sos.setup.collectAsStateWithLifecycle().value?.people.isNullOrEmpty()) "Call people you choose for help, without a sound" else "Ready", R.drawable.ic_error) { nav.go(Page.Sos()) }
     }
     Card {
         Item("Scheduled messages", if (later.isEmpty()) "Nothing waits" else if (later.size == 1) "1 waits to be sent" else "${later.size} wait to be sent", R.drawable.ic_later) { nav.go(Page.Waiting(null)) }; Line()
@@ -286,7 +287,7 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
         }
         Section("Vibration and importance, set in Android")
         Card {
-            listOf(Notifier.MESSAGES to "Messages", Notifier.GROUPS to "Groups", Notifier.CALLS to "Calls", Notifier.GAMES to "Game turns", Notifier.REMIND to "Reminders", Rings.CHANNEL to "Reminders from chats").forEachIndexed { i, (kind, n) ->
+            listOf(Notifier.MESSAGES to "Messages", Notifier.GROUPS to "Groups", Notifier.CALLS to "Calls", Notifier.GAMES to "Game turns", Notifier.REMIND to "Reminders", Rings.CHANNEL to "Reminders from chats", app.relay.work.Sos.CHANNEL to "SOS from others").forEachIndexed { i, (kind, n) ->
                 if (i > 0) Line()
                 Item(n, end = { Glyph(R.drawable.ic_open_in_new, size = 18.dp, tint = Ui.c.text3) }) { Rings.channel(c); runCatching { c.startActivity(Intent(ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, c.packageName).putExtra(EXTRA_CHANNEL_ID, Notifier.channel(kind, s))) }.onFailure { access.openNotifications() } }
             }

@@ -103,8 +103,8 @@ class SosTest {
     }
 
     @Test fun anAppThatWasEndedSendsItAfterItsStart() = runBlocking {
-        val (a, b, _) = three(); val r = a.e.sos.press(false).first; a.down(); a.moved += 60_000; a.up(); a.online()
-        assertEquals(r.id, a.send()!!.id); until("heard") { b.e.sos.heard(a.id) != null }
+        val (a, b, _) = three(); val r = a.e.sos.press(false).first; a.down(); a.up(); a.online() // the service puts a clock right that was moved, so the ten seconds are waited for
+        until("it goes out") { a.send(); a.e.sos.run()!!.out }; assertEquals(r.id, a.e.sos.run()!!.id); until("heard") { b.e.sos.heard(a.id) != null }
     }
 
     @Test fun aCallForHelpFromTheDayBeforeIsNotSent() = runBlocking {

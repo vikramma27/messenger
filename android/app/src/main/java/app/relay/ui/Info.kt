@@ -183,6 +183,8 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
             Toggle("Favourite", "Shown first in your contacts", p.favourite, icon = R.drawable.ic_favorite) { on -> a.run { chats.changeContact(p.id) { it.copy(favourite = on) } } }
             Line()
             Toggle("Hide their status", null, p.hideStory, icon = R.drawable.ic_visibility_off) { on -> a.run { chats.changeContact(p.id) { it.copy(hideStory = on) } } }
+            Line()
+            SosMute(p.id, p.shown)
         }
     }
     val groups by remember(p.id) { a.dao.groupsWith(p.id) }.collectAsStateWithLifecycle(emptyList())

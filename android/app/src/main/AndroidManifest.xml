@@ -200,6 +200,15 @@
             android:turnScreenOn="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode"/>
         <receiver android:name=".work.StepReceiver" android:exported="false"/>
+        <!-- The silent SOS: a tile that only Android itself can bind, a widget that only draws, and a receiver that no other app reaches. -->
+        <service android:name=".work.SosTile" android:exported="true" android:label="Silent SOS" android:icon="@drawable/ic_error" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+        </service>
+        <receiver android:name=".work.SosWidget" android:exported="false" android:label="Silent SOS">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/sos_widget"/>
+        </receiver>
+        <receiver android:name=".work.SosReceiver" android:exported="false"/>
 
         <!-- Hands a decrypted copy to another app, and only when the person taps "Open" or "Share". -->
         <provider android:name=".work.ShareProvider" android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true"/>
