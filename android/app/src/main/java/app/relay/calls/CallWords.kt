@@ -1,6 +1,7 @@
 package app.relay.calls
 
 import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import android.app.KeyguardManager
 import android.content.Context
 import android.hardware.Sensor
@@ -145,7 +146,7 @@ internal fun rememberWords(c: Call): Words {
         onPauseOrDispose { if (a.graph.calls.telling == c.chat) a.graph.calls.telling = null }
     }
     // Whoever comes back from the chat has seen what stands there, and what they sent from it: none of it comes up as new here, and none makes its sound.
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     LifecycleResumeEffect(c) {
         val looks = if (!c.away) null else lifecycleScope.launch {
             if (c.from >= 0) a.engine.tx { knownSince(c.chat, c.from) }.forEach { if (it.guid !in c.told) c.told += it.guid; if (it.id > c.heard) c.heard = it.id }
