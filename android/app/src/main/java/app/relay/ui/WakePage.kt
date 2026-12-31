@@ -173,7 +173,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asking(chat: String, 
         Item(if (repeat == Repeat.ONCE) "Day" else "From", day(LocalDate.ofEpochDay(start).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()), R.drawable.ic_event) { asks = "day" }
         if (!own) Say("By the clock where $name is.", Type.caption, color = Ui.c.text3)
         Say("How", Type.label, color = Ui.c.text2)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(WakeKind.CALL, WakeKind.GENTLE, WakeKind.VOICE, WakeKind.WORDS).filter { !own || it != WakeKind.VOICE }.forEach { k -> Chip(kindWords(k), kind == k) { kind = k } } }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(WakeKind.CALL, WakeKind.GENTLE, WakeKind.VOICE, WakeKind.WORDS).filter { !own || it != WakeKind.VOICE }.forEach { k -> Chip(kindWords(k), kind == k) { if (voice.on) voice.stop(); kind = k } } }
         Say(when (kind) {
             WakeKind.GENTLE -> "Slow bells that begin very softly and grow for forty seconds."
             WakeKind.VOICE -> "A few bells, then your voice, again and again."
