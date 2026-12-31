@@ -118,9 +118,39 @@ class ThreadsTest {
         a.e.chats.delete(listOf(a.e.dao.message(g)!!), false); until("gone here") { a.book(b.id, g) == null }; until("it ends there") { b.book(a.id, g)?.let { it.stopped > 0 && it.knots.isEmpty() } == true }
         val h = a.plan(b.id, 600, 600, 2); a.e.threads.fill(b.id, h, 0, words("Never")); a.e.threads.start(b.id, h); until("it came") { b.book(a.id, h)?.knots?.size == 1 }; b.e.chats.clear(a.id, true); assertNull("gone with its chat", b.book(a.id, h)); assertTrue(b.e.tx { kvStarting(Threads.KNOT) }.isEmpty())
     }
-    @Test fun aBlockedMakerHoldsNothingUp() = runBlocking {
-        val (a, b) = pair(); val g = a.plan(b.id, 6, 600, 2); a.e.threads.fill(b.id, g, 0, words("Hm")); a.e.threads.start(b.id, g); until("it came") { b.book(a.id, g)?.knots?.size == 1 }; b.e.chats.block(a.id, true); until("its day") { b.state(a.id, g, 0) == KnotIs.WAITS }
-        delay(1_500); assertEquals("no key from somebody who is blocked", KnotIs.WAITS, b.state(a.id, g, 0)); assertEquals("not_connected", why { b.plan(a.id, 60, 60, 1) }); b.e.threads.heal(a.id, g)
+    /** Nothing more is waited for: no time to a next knot, and it does not run any more. */
+    private suspend fun Phone.rests(chat: String, id: String) = book(chat, id)!!.let { it.next(e.now()) == null && !it.runs(e.now(), this.id) && it.over(e.now()) && it.ready(e.now(), this.id).isEmpty() }
+    private suspend fun Phone.never(chat: String, id: String, n: Int) = state(chat, id, n)?.name == "NEVER"
+    @Test fun aBlockedMakerHoldsNothingUpAndAfterUnblockingItOpens() = runBlocking {
+        val (a, b) = pair(); val g = a.plan(b.id, 6, 600, 2); a.e.threads.fill(b.id, g, 0, words("Hm")); a.e.threads.fill(b.id, g, 1, words("Hm")); a.e.threads.start(b.id, g); until("it came") { b.book(a.id, g)?.knots?.size == 2 }; assertFalse(b.rests(a.id, g)); b.e.chats.block(a.id, true)
+        until("said at once, before its day") { b.never(a.id, g, 0) && b.never(a.id, g, 1) }; assertTrue(b.rests(a.id, g)); assertEquals("the page hears of it by itself", "NEVER", b.e.threads.bookFlow(a.id, g).first()!!.state(0, b.e.now(), b.id).name); delay(7_000); assertTrue("its day changes nothing", b.never(a.id, g, 0)); assertEquals("thread_shut", why { b.e.threads.open(a.id, g, 0) })
+        assertEquals("not_connected", why { b.plan(a.id, 60, 60, 1) }); b.e.threads.heal(a.id, g); b.e.chats.block(a.id, false); until("it goes on") { b.state(a.id, g, 1) == KnotIs.SHUT && b.state(a.id, g, 0) == KnotIs.WAITS }; b.moved = 2 * 60_000; b.e.threads.heal(a.id, g); until("the key is asked for") { b.state(a.id, g, 0) == KnotIs.READY }
+    }
+    @Test fun aRemovedContactIsNotWaitedFor() = runBlocking {
+        val (a, b) = pair(); val g = a.plan(b.id, 600, 600, 2); a.e.threads.fill(b.id, g, 0, words("Never")); a.e.threads.start(b.id, g); val h = a.plan(b.id, 5, 600, 2, sealed = false); a.e.threads.fill(b.id, h, 0, words("On time")); a.e.threads.start(b.id, h); until("both came") { listOf(g, h).all { b.book(a.id, it)?.knots?.size == 1 } }
+        a.e.chats.remove(b.id); until("they hear of it") { b.never(a.id, g, 0) }; assertTrue(b.rests(a.id, g)); assertTrue("for who made it, too", a.rests(b.id, g)); until("a key that is there already still opens") { b.state(a.id, h, 0) == KnotIs.READY }; b.e.threads.open(a.id, h, 0); assertEquals("On time", b.inside(a.id, h, 0)?.text)
+    }
+    @Test fun theMakerLeavesTheGroupAndTheKnotsOfTheOthersGoOn() = runBlocking {
+        val (a, b, c) = three(); val room = a.e.chats.createGroup("Circle", listOf(b.id, c.id)); until("the group") { listOf(b, c).all { it.e.dao.chat(room) != null } }
+        val g = a.plan(room, 16, 1, 3, fill = true); a.e.threads.fill(room, g, 0, question("Do you know?"), lock = true); a.e.threads.fill(room, g, 2, words("From me")); a.e.threads.start(room, g); until("it came") { listOf(b, c).all { it.book(room, g)?.knots?.size == 2 } }; b.e.threads.fill(room, g, 1, words("Still here")); until("all three") { listOf(a, c).all { it.book(room, g)?.knots?.size == 3 } }
+        a.e.chats.leave(room); until("those of the maker stay shut") { listOf(b, c).all { it.never(room, g, 0) && it.never(room, g, 2) } }; assertEquals("the next one is that of the guest", 1, c.book(room, g)!!.next(c.e.now())); assertTrue(c.book(room, g)!!.runs(c.e.now(), c.id))
+        until("a question that never comes holds nothing back", 40) { c.state(room, g, 1) == KnotIs.READY }; c.e.threads.open(room, g, 1); assertEquals("Still here", c.inside(room, g, 1)?.text); delay(2_500); assertTrue(c.never(room, g, 0) && c.never(room, g, 2)); assertTrue("nothing is waited for", c.book(room, g)!!.let { it.next(c.e.now()) == null && it.over(c.e.now()) })
+    }
+    @Test fun whoIsRemovedFromTheGroupAndComesBack() = runBlocking {
+        val (a, b, c) = three(); val room = a.e.chats.createGroup("Circle", listOf(b.id, c.id)); until("the group") { listOf(b, c).all { it.e.dao.chat(room) != null } }
+        val g = b.plan(room, 25, 600, 2); b.e.threads.fill(room, g, 0, words("Back again")); b.e.threads.start(room, g); until("it came") { listOf(a, c).all { it.book(room, g)?.knots?.size == 1 } }
+        a.e.chats.removePerson(room, b.id); until("it stays shut") { listOf(a, c).all { it.never(room, g, 0) && it.rests(room, g) } }; until("and who was removed is told") { b.e.dao.chat(room)?.left == true }; assertTrue(b.rests(room, g))
+        a.e.chats.addPeople(room, listOf(b.id)); until("it goes on") { listOf(a, c).all { it.state(room, g, 0) == KnotIs.SHUT } }; until("and opens", 40) { listOf(a, c).all { it.state(room, g, 0) == KnotIs.READY } }
+    }
+    @Test fun anAccountThatIsDeletedIsNotWaitedFor() = runBlocking {
+        val (a, b, c) = three(); val room = a.e.chats.createGroup("Circle", listOf(b.id, c.id)); until("the group") { listOf(b, c).all { it.e.dao.chat(room) != null } }
+        val g = b.plan(room, 6, 1, 2); b.e.threads.fill(room, g, 1, words("Never")); b.e.threads.start(room, g); until("it came") { listOf(a, c).all { it.book(room, g)?.knots?.size == 1 } }; b.e.account.deleteAccount()
+        c.e.chats.send(room, "Is everybody here?"); until("the service says so") { c.never(room, g, 1) }; assertTrue(c.rests(room, g))
+        until("its day", 40) { a.book(room, g)!!.times.last() < a.e.now() }; a.moved = 5 * 60_000; a.e.upkeep(); until("who writes nothing asks once, and hears it") { a.never(room, g, 1) }
+    }
+    @Test fun whoLeftTheGroupWaitsForNothing() = runBlocking {
+        val (a, b) = pair(); val room = a.e.chats.createGroup("Circle", listOf(b.id)); until("the group") { b.e.dao.chat(room) != null }; val g = a.plan(room, 600, 600, 2); a.e.threads.fill(room, g, 0, words("Never")); a.e.threads.start(room, g); until("it came") { b.book(room, g)?.knots?.size == 1 }
+        b.e.chats.leave(room); assertTrue(b.never(room, g, 0) && b.rests(room, g)); assertFalse("the maker goes on", a.rests(room, g))
     }
     @Test fun nonsenseOfAChangedAppChangesNothing() = runBlocking {
         val (a, b) = pair(); val t = b.e.now(); val day = Engine.DAY
