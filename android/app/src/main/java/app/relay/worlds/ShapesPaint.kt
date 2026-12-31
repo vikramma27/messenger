@@ -186,7 +186,8 @@ internal class ShapePaint(private val keep: Boolean = false) {
                 val far = abs((i + 0.5f) * cell - w.w / 2) / (w.w / 2); val b = (far * ShapeTone.BANDS).toInt().coerceIn(0, ShapeTone.BANDS - 1); val v = s[o + b]
                 val over = (row + i) % 2 == 0
                 if (!over && !beat && v < 0.42f) continue // the thread goes under here, unless the sound lifts it
-                val how = if (beat) 1 else if (v > 0.62f) 2 else if (v > 0.28f) 1 else 0 // a beat is one plain thread from edge to edge: brighter ones, row after row, would flicker; val which = (if (beat) 0 else b * tints.size / ShapeTone.BANDS) * 3 + how
+                // A beat is one plain thread from edge to edge: brighter ones, row after row, would flicker.
+                val how = if (beat) 1 else if (v > 0.62f) 2 else if (v > 0.28f) 1 else 0; val which = (if (beat) 0 else b * tints.size / ShapeTone.BANDS) * 3 + how
                 val a = woven[which]; var n = count[which]
                 w.bend(i * cell - cell / 2, y); a[n++] = w.bx * u; a[n++] = w.by * u; w.bend((i + 1) * cell - cell / 2, y); a[n++] = w.bx * u; a[n++] = w.by * u; count[which] = n
             }
