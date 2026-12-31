@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -162,11 +163,11 @@ internal fun DyeRow(at: Int, onPick: (Int) -> Unit) = Column(Modifier.fillMaxWid
 @Composable
 internal fun ThrowSheet(stage: SkyStage, onNumbers: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
     val side = Modifier.padding(horizontal = 20.dp); val k = stage.kind; val a = ln(SkyKind.LEAST[k]); val b = ln(SkyKind.MOST[k]); var m by remember(k) { mutableFloatStateOf(((ln(stage.masses[k]) - a) / (b - a)).toFloat()) }
-    Say("What you throw", Type.title, side); KindBeads(stage, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+    Row(Modifier.padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) { Say("What you throw", Type.title, Modifier.weight(1f)); IconBtn(R.drawable.ic_gesture, "Aim by numbers", onClick = onNumbers) }
+    KindBeads(stage, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
     Row(side.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(12.dp)) { Say("Mass", Type.label, color = Ui.c.text2); Say(massWords(k, exp(a + (b - a) * m)), Type.label, Modifier.weight(1f), align = TextAlign.End) }
     Strung(m, { m = it; stage.masses[k] = exp(a + (b - a) * it) }, "Mass", Modifier.padding(horizontal = 8.dp), said = { v -> massWords(k, exp(a + (b - a) * v)) })
-    Say("Colour", Type.label, side.padding(top = 12.dp, bottom = 4.dp), Ui.c.text2); DyeRow(stage.dye) { stage.dye = it }
-    Item("Aim by numbers", "Place, direction and speed, without drawing", R.drawable.ic_gesture, onClick = onNumbers)
+    Say("Colour", Type.label, side.padding(top = 12.dp, bottom = 4.dp), Ui.c.text2); DyeRow(stage.dye) { stage.dye = it }; Spacer(Modifier.height(12.dp))
 }
 
 /** A throw in numbers, for whoever does not draw it with a finger. */
