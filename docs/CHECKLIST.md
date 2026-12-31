@@ -243,7 +243,7 @@ Found and fixed in these runs, each with a test where one is possible: calls ans
 
 ### Version 1.9.0 on virtual phones
 
-31 December 2026, GitHub's machines, against the live service. Where two phones are named, two virtual phones ran beside each other.
+31 December 2026, GitHub's machines, against the live service. Version 1.9.1 of the same day differs only in what the notifications of a hidden chat say; that is covered by tests of the app, not by a visit of its own. Where two phones are named, two virtual phones ran beside each other.
 
 | What | Android | Result |
 |---|---|---|
