@@ -33,3 +33,5 @@
 | Android does not allow this app to install | told once; the page leads to the switch | `UpdatesTest.withoutTheLeaveItIsToldOnce` |
 | The person says no in Android's window | the version one has stays; it can be tried again without fetching it twice | `UpdatesTest.foundBroughtAndHandedToAndroid` |
 | After the update | the installer is deleted, the card goes | `UpdatesTest.theNewVersionCleansUpAndTheCardCanBePutAway` |
+| A chat is hidden while notes of it stand on the screen: support, an invitation, a wake-up, a reminder, a message that was not sent | each says only what it is, without name and words, silently, and leads home | `NotifyLevelsTest.hiddenWhileTheNotesStand` |
+| A message comes in the very moment its chat is hidden | its note stands without the name, whichever was first | `NotifyLevelsTest.hiddenInTheMomentAMessageComes` |

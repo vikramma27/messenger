@@ -224,7 +224,7 @@ object Sos {
         val (who, row) = e.tx { contact(chat) to chat(chat) }; if (who == null) return
         val s = e.settings.value; val hidden = row?.locked == true; val nameless = hidden || s.preview == Preview.NOTHING; val name = if (nameless) "Your contact" else who.shown
         val at = DateFormat.getTimeFormat(c).format(Date(h.at)); val page = if (hidden) "home" else "sos/$chat"
-        if (safe) return n.show(tag(chat), n.base(Notifier.QUIET, "$name is safe", if (nameless) "" else "The SOS is over", open = page, shown = "Somebody is safe", sign = R.drawable.ic_check_circle).apply { with(n) { if (!nameless) like(e, who.id, who.avatar) } })
+        if (safe) return n.show(tag(chat), n.base(Notifier.QUIET, "$name is safe", if (nameless) "" else "The SOS is over", open = page, shown = "Somebody is safe", sign = R.drawable.ic_check_circle).apply { if (quiet) setSilent(true); with(n) { if (!nameless) like(e, who.id, who.avatar) } })
         val b = n.base(CHANNEL, if (h.test) "Test: SOS from $name" else "SOS from $name", if (h.test) "Only a test, nobody is in danger" else "Pressed at $at. Open it: words, place, and call", open = page, shown = if (h.test) "Test of an SOS" else "Somebody calls for help", sign = R.drawable.ic_error)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setAutoCancel(false)
         with(n) { if (!nameless) (b as Woven).like(e, who.id, who.avatar) }
@@ -232,6 +232,9 @@ object Sos {
         if (quiet) b.setSilent(true)
         n.show(tag(chat), b)
     }
+
+    /** The chat was hidden while its SOS stood there: it stays, without the name. */
+    suspend fun unnamed(c: Context, e: Engine, chat: String) { if (stands(c, chat)) e.sos.heard(chat)?.let { tell(c, e, chat, safe = it.safe > 0, quiet = true) } }
 
     /** After the phone started again Android has forgotten the notifications: what nobody has looked at yet stands there again. */
     suspend fun restore(c: Context, e: Engine) = e.sos.everyHeard().filterValues { !it.looked && !it.test && it.safe == 0L && it.guid.isNotEmpty() && e.now() - it.came < Engine.DAY }.keys.forEach { if (!e.sos.muted(it)) { channels(c); tell(c, e, it, quiet = true) } }

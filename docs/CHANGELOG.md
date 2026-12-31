@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.1, 31 December 2026
+
+A chat that is hidden while its notifications stand on the screen takes the name along everywhere: also from an invitation to listen, a call for support, news of a wake-up, a reminder, a message that was not sent, and an SOS. Each stays and says only what it is. The same when a message comes in the very moment the chat is hidden.
+
 ## 1.9.0, 31 December 2026
 
 The app renews itself. It looks at its own releases every few hours, fetches a new version over Wi-Fi, checks it, and hands it to Android while nobody uses the app, never during a call or shortly before a wake-up. Looking, fetching, mobile data and installing each have their switch. Android has to allow it once and asks before the first installation; from Android 12 on it does not ask again. Chats, settings and what was allowed stay.

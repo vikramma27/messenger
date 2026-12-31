@@ -298,7 +298,27 @@ class Notifier(private val graph: Graph) {
         val now = all.filter { it.hidden }.map { it.id }.toSet()
         val fresh = now - (hidden ?: now)
         hidden = now
-        fresh.forEach { id -> listOf("r-", "s-", "f-").forEach { drop(it + id) }; again(e, id); unnamed(id) }
+        fresh.forEach { id -> listOf("r-", "s-", "f-").forEach { drop(it + id) }; again(e, id); unnamed(id); bare(e, id) }
+    }
+
+    /**
+     * The chat was hidden while other notes of it stood there: from now on each says only what it is, as on a locked screen, without a sound, and leads home.
+     * An SOS stays one, without the name.
+     */
+    private suspend fun bare(e: Engine, chat: String) {
+        for (x in runCatching { system.activeNotifications.toList() }.getOrDefault(emptyList())) {
+            val tag = x.tag ?: continue; if (x.id != MESSAGE) continue
+            val of = when {
+                tag.startsWith("n-") -> tag.endsWith("-$chat")
+                tag.startsWith("w-") -> e.tx { wake(tag.drop(2)) }?.chat == chat
+                tag.startsWith("l-") -> e.tx { later(tag.drop(2)) }?.chat == chat
+                tag.startsWith("m-") -> tag.drop(2).toLongOrNull()?.let { id -> e.tx { reminder(id) }?.chat } == chat
+                else -> false
+            }
+            val what = x.notification.publicVersion?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: continue
+            if (of) show(tag, base(x.notification.channelId, what, "", shown = what).setSilent(true))
+        }
+        Sos.unnamed(app, e, chat)
     }
 
     /** Drawing a picture takes a moment, and the chat may be hidden meanwhile: it is looked at once more right before it is offered. */
@@ -386,6 +406,7 @@ class Notifier(private val graph: Graph) {
         val nameless = row.locked || s.preview == Preview.NOTHING
         val (title, text) = words(if (nameless) "Your contact" else who.shown)
         show("n-$what-$chat", base(QUIET, title, if (nameless) "" else text, open = if (row.locked) "home" else "$page/$chat$id", shown = locked, sign = sign).apply { if (!nameless) like(e, who.id, who.avatar) })
+        if (!row.locked && e.tx { chat(chat) }?.locked == true) bare(e, chat) // hidden while this was made up
     }
 
     /** What came of a wake-up this person asked for. */
@@ -512,7 +533,7 @@ class Notifier(private val graph: Graph) {
             drop(id); summary(without = id)
             if (t == null || t.echoes.isEmpty()) drop("r-$id") else if (up || beside) show("r-$id", felt(e, t, once = true))
         } else {
-            if (showing(id)) post(e, t, quiet = true)
+            if (showing(id) || up && t.chat.locked) post(e, t, quiet = true) // Android names a new note a moment late, and a name must not stand on for that
             if (beside && (up || t.echoes.isEmpty())) drop("r-$id") else if (beside) show("r-$id", felt(e, t, once = true))
         }
     }
@@ -575,7 +596,10 @@ class Notifier(private val graph: Graph) {
         suspend fun go() = try {
             val n = withContext(Dispatchers.IO) { talk(e, t, quiet, answers, once) }
             before?.invoke(t.chat.id)
-            manager.notify(t.chat.id, MESSAGE, n); given[t.chat.id] = clock(); drop("r-${t.chat.id}"); summary(with = t.chat.id to n); true
+            manager.notify(t.chat.id, MESSAGE, n); given[t.chat.id] = clock(); drop("r-${t.chat.id}"); summary(with = t.chat.id to n)
+            // Hidden while the note was made up: what cleared the names away came too early for it.
+            if (!t.chat.locked && e.tx { chat(t.chat.id) }?.locked == true) talkOf(e, t.chat.id)?.takeIf { it.list.isNotEmpty() }?.let { post(e, it, quiet = true, answers = answers) } ?: drop(t.chat.id)
+            true
         } catch (_: SecurityException) { false }
         if (go()) return true
         // Android refuses the whole notification if the app may no longer read the sound picked for it: a message is worth more than its sound.

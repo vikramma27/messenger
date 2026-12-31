@@ -161,7 +161,7 @@ class ListenAppTest {
 
     @Test fun aHiddenChatSaysNothingOutside() {
         val g = song(b, app.phone.id); rule.work { e.chats.change(b.id) { it.copy(locked = true) }; b.e.listens.start(app.phone.id, g) }; rule.holds("told without a name") { "Your contact invites you to listen together" in titles() }
-        rule.work { e.listens.join(b.id); e.listens.play(b.id) }; rule.holds("plays") { voices.lastOrNull()?.plays == true }; assertTrue("neither name nor music: ${titles()}", titles().none { "Host" in it || "Evening" in it })
+        rule.work { e.listens.join(b.id); e.listens.play(b.id) }; rule.holds("plays") { voices.lastOrNull()?.plays == true }; rule.holds("neither name nor music, also not in the note of the file that came before") { titles().none { "Host" in it || "Evening" in it } }
     }
 
     @Test fun aDamagedFileIsNamedAndTheOtherOneGoesOn() {

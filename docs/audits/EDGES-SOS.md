@@ -43,3 +43,4 @@
 | A changed app sends a time to come, or an old one | now at the latest, and an old one never covers a newer one | `SosTest.aChangedAppCannotPlayWithTheTime` |
 | The chat is deleted | the SOS goes with it | `SosTest.aDeletedChatTakesItAlong` |
 | Silent mode or Do Not Disturb | no sound unless the person allows it in Android; said in the setup and on the page | PHONE: what a phone lets through is decided by Android and its maker |
+| The chat is hidden while its SOS stands on the screen | it stays an SOS, without the name | `SosAppTest.hiddenWhileTheSosStandsItStaysWithoutTheName` |
