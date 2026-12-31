@@ -6,7 +6,12 @@ import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
 import android.os.SystemClock
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Content
 import app.relay.core.Phone
@@ -178,7 +183,7 @@ class PlaceEdgesTest {
         for (n in 1..2) {
             rule.tap("Attach"); rule.see("Send something"); rule.tap("Location"); rule.see("Name it, like"); here(48.0 + n)
             rule.tap("Send this point"); rule.gone("Send this point"); rule.see("Chosen on the map")
-            rule.tap("Attach"); rule.see("Send something"); rule.tap("Close sheet"); rule.gone("Send something")
+            rule.tap("Attach"); rule.see("Send something"); rule.onAllNodes(hasContentDescription("Close sheet")).onLast().performTouchInput { click(Offset(centerX, 24f)) }; rule.gone("Send something") // above the sheet: on a small screen it covers the middle
         }
     }
 
