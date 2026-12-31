@@ -1,5 +1,8 @@
 package app.relay.core
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.ZoneId
 
@@ -11,7 +14,7 @@ import java.time.ZoneId
 class Wakes internal constructor(private val e: Engine) {
 
     /** A plan: a new one, or [id] changed. Times are those of the sleeper's own clock. */
-    suspend fun ask(chat: String, minute: Int, repeat: Int, days: Int, start: Long, kind: Int = WakeKind.CALL, text: String = "", voice: String = "", id: String? = null): String = e.tx {
+    suspend fun ask(chat: String, minute: Int, repeat: Int, days: Int, start: Long, kind: Int = WakeKind.CALL, text: String = "", voice: String = "", id: String? = null, call: Boolean = false, alone: Boolean = false): String = e.tx {
         require(minute in 0 until 1440) { "times" }
         require(repeat == Repeat.ONCE || repeat == Repeat.DAILY || repeat == Repeat.WEEKDAYS && days and 0x7f != 0) { "repeat" }
         require(kind in WakeKind.ALL) { "kind" }
@@ -25,7 +28,8 @@ class Wakes internal constructor(private val e: Engine) {
         if (old != null) check(old.chat == chat && !old.gone && old.maker == me) { "not_yours" }
         else check(wakesOf(chat).count { !it.gone && it.maker == me && !over(it) } < MOST) { "too_many_wakes" }
         val t = maxOf(e.now(), (old?.at ?: 0) + 1)
-        val b = WakeState(old?.id ?: newId(), minute, repeat, if (repeat == Repeat.WEEKDAYS) days and 0x7f else 0, start, kind, text.trim().take(TEXT), voice, t)
+        val b = WakeState(old?.id ?: newId(), minute, repeat, if (repeat == Repeat.WEEKDAYS) days and 0x7f else 0, start, kind, text.trim().take(TEXT), voice, t, call = call && !own, alone = alone && kind == WakeKind.VOICE)
+        keep(b)
         put(row(chat, me, if (own) me else chat, b, old).let { if (own) it.copy(yes = Yes.YES, here = true) else it })
         val guid = b.id
         if (old == null) { add(Message(guid = guid, chat = c.id, sender = me, mine = true, at = t, kind = MessageKind.WAKE, body = b.text, extra = b.id, timer = 0)); refresh(c.id) }
@@ -43,7 +47,7 @@ class Wakes internal constructor(private val e: Engine) {
         if (w.maker != me) return@tx agreeTo(w, Yes.NO)
         val t = maxOf(e.now(), w.at + 1)
         put(w.copy(gone = true, at = t, next = 0, step = Step.IDLE))
-        chat(w.chat)?.takeIf { !it.left }?.let { with(e.chats) { say(it, w.state().copy(at = t, gone = true)) } }
+        chat(w.chat)?.takeIf { !it.left }?.let { with(e.chats) { say(it, state(w).copy(at = t, gone = true)) } }
         refresh(w.chat)
         after { e.emit(Event.Planned) }
     }
@@ -156,6 +160,57 @@ class Wakes internal constructor(private val e: Engine) {
         after { e.emit(Event.Planned) }
     }
 
+    // ---- nobody answers: the one who asked may call. Nothing calls by itself.
+
+    fun moreFlow(id: String): Flow<WakeMore> = e.dao.kvFlow(MORE + id).map { v -> v?.let { runCatching { json.decodeFromString(WakeMore.serializer(), it.decodeToString()) }.getOrNull() } ?: WakeMore() }
+    suspend fun more(id: String): WakeMore = e.tx { more(id) }
+
+    private fun zoneOf(id: String): ZoneId = runCatching { ZoneId.of(id) }.getOrDefault(ZoneId.systemDefault())
+    private fun slotAt(t: Long, zone: ZoneId): Long = Instant.ofEpochMilli(t).atZone(zone).let { Nudges.slot(it.toLocalDate().toEpochDay(), it.hour * 60 + it.minute) }
+
+    /** The next morning of [w] that nobody has heard of yet, and when to say so: [SILENCE] after its last word. Times are those of the service. */
+    private fun Tx.unheard(w: WakeUp, me: String): Pair<Long, Long>? {
+        if (w.gone || w.maker != me || w.sleeper == me || w.yes != Yes.YES || contact(w.sleeper)?.bond != Bond.FRIEND) return null
+        val m = more(w.id); if (!m.call) return null
+        val zone = zoneOf(w.zone)
+        val s = Nudges.next(w.repeat, w.days, w.start, 0, listOf(w.minute), maxOf(m.told, slotAt(w.at, zone))) ?: return null
+        val t = Nudges.instant(s, zone)
+        return s to maxOf(t, w.stateAt, if (w.state == Woken.LATER) w.until else 0) + SILENCE
+    }
+
+    /** When to look again whether a morning has passed without a word. */
+    suspend fun nextUnheard(): Long? = e.tx { val me = e.me.value?.id ?: return@tx null; liveWakes().mapNotNull { unheard(it, me)?.second }.minOrNull() }
+
+    /** Those of whom no word has come long after their time: their phone was off, or without a network. Each is said once. */
+    suspend fun silent(now: Long): List<WakeUp> = e.tx {
+        val me = e.me.value?.id ?: return@tx emptyList(); val out = ArrayList<WakeUp>()
+        for (w in liveWakes()) while (true) {
+            val (s, at) = unheard(w, me) ?: break
+            val t = Nudges.instant(s, zoneOf(w.zone)); val over = w.state in Woken.ENDS && w.stateAt >= t - 60_000
+            if (!over && at > now) break
+            put(w.id, more(w.id).copy(told = s))
+            if (!over && now - at < LATE) out += w
+        }
+        if (out.isNotEmpty()) after { e.emit(Event.Planned) }
+        out
+    }
+
+    /** Nobody answered a moment ago, and this person wanted to call then. True once for each morning. */
+    suspend fun callNow(id: String, now: Long): Boolean = e.tx {
+        val w = wake(id) ?: return@tx false; val m = more(id)
+        if (!m.call || w.gone || w.maker != e.need().id || w.state != Woken.MISSED && w.state != Woken.OFF || now - w.stateAt !in -60_000..LATE) return@tx false
+        val zone = zoneOf(w.zone); var s = maxOf(m.told, slotAt(w.at, zone)); var last = 0L
+        while (true) { s = Nudges.next(w.repeat, w.days, w.start, 0, listOf(w.minute), s)?.takeIf { Nudges.instant(it, zone) <= w.stateAt } ?: break; last = s }
+        if (last == 0L) return@tx false // already said, or it belongs to an older plan
+        put(id, m.copy(told = last)); true
+    }
+
+    /** May a call of this person ring now although the phone is silent? Only after a wake-up of theirs that nobody answered, agreed to together with this. */
+    suspend fun mayRing(chat: String, now: Long): Boolean = e.tx {
+        val me = e.me.value?.id ?: return@tx false
+        wakesOf(chat).any { !it.gone && it.here && it.yes == Yes.YES && it.sleeper == me && it.maker == chat && (it.state == Woken.MISSED || it.state == Woken.OFF) && now - it.stateAt in 0..LATE && more(it.id).call }
+    }
+
     // ---- the morning list
 
     /** One thing of the morning list is done or not. The one who asked sees it only while [share] is on. */
@@ -191,7 +246,11 @@ class Wakes internal constructor(private val e: Engine) {
 
     /** The line of a plan in its chat has the name of the plan. Another app could send any name: only a line that belongs to it is changed. */
     private fun Tx.line(id: String) = message(id)?.takeIf { it.kind == MessageKind.WAKE && it.extra == id && !it.deleted }
-    internal fun WakeUp.state() = WakeState(id, minute, repeat, days, start, kind, text, voice, at, gone)
+    internal fun Tx.state(w: WakeUp) = more(w.id).let { WakeState(w.id, w.minute, w.repeat, w.days, w.start, w.kind, w.text, w.voice, w.at, w.gone, it.call, it.alone) }
+    private fun Tx.more(id: String): WakeMore = kv(MORE + id)?.let { runCatching { json.decodeFromString(WakeMore.serializer(), it.decodeToString()) }.getOrNull() } ?: WakeMore()
+    private fun Tx.put(id: String, m: WakeMore) = put(Kv(MORE + id, json.encodeToString(WakeMore.serializer(), m).encodeToByteArray()))
+    /** What a plan says beside its time. */
+    private fun Tx.keep(b: WakeState) { val was = more(b.id); val now = was.copy(call = b.call, alone = b.alone); if (now != was) put(b.id, now) }
     private fun row(chat: String, maker: String, sleeper: String, b: WakeState, old: WakeUp?) = (old ?: WakeUp(b.id, chat, maker, sleeper, made = e.now()))
         .copy(minute = b.minute, repeat = b.repeat, days = b.days, start = b.start, kind = b.kind, text = b.text, voice = b.voice, at = b.at, gone = b.gone)
     private fun sameTime(a: WakeUp, b: WakeUp) = a.minute == b.minute && a.repeat == b.repeat && a.days == b.days && a.start == b.start
@@ -210,12 +269,12 @@ class Wakes internal constructor(private val e: Engine) {
         var w = row(chat, from, if (own || from != me) me else chat, b.copy(text = b.text.take(TEXT), voice = b.voice.take(64), days = b.days and 0x7f), old)
         if (own) w = w.copy(yes = Yes.YES) // it rings on the phone where it was set
         else if (w.sleeper == me && !w.gone) {
-            // Another time is another promise. It has to be agreed to anew, unless this person may always.
+            // Another time is another promise, and so is a call that rings on a silent phone. It has to be agreed to anew, unless this person may always.
             val may = kv(ALWAYS + chat) != null
-            if (old == null || !sameTime(old, w)) w = w.copy(yes = if (may) Yes.YES else Yes.OPEN, here = may, next = 0, slot = 0, step = Step.IDLE, round = 0, naps = 0, napped = 0)
+            if (old == null || !sameTime(old, w) || b.call && !more(b.id).call) w = w.copy(yes = if (may) Yes.YES else Yes.OPEN, here = may, next = 0, slot = 0, step = Step.IDLE, round = 0, naps = 0, napped = 0)
         }
         if (w.gone) w = w.copy(next = 0, step = Step.IDLE)
-        put(w)
+        keep(b); put(w)
         if (old != null) line(w.id)?.let { update(it.copy(body = w.text)) }
         if (w.sleeper == me && !w.gone) tell(w)
         refresh(chat)
@@ -233,6 +292,8 @@ class Wakes internal constructor(private val e: Engine) {
         }
         // Said about an older plan: an agreement to another time is none to this one.
         val yes = if (b.seen < w.at && b.yes == Yes.YES && w.yes == Yes.OPEN) Yes.OPEN else b.yes.coerceIn(Yes.OPEN, Yes.NO)
+        // Agreed only now: what was before that is no morning anybody missed.
+        if (yes == Yes.YES && w.yes != Yes.YES) more(w.id).let { put(w.id, it.copy(told = maxOf(it.told, slotAt(e.now(), zoneOf(b.zone))))) }
         put(w.copy(yes = yes, state = b.state, stateAt = b.stateAt, until = b.until, flags = b.flags, zone = b.zone.take(60), offset = b.offset, steps = b.steps, shares = b.shares, said = b.said))
         refresh(chat)
         val news = b.state != w.state || b.stateAt != w.stateAt || yes != w.yes
@@ -242,8 +303,8 @@ class Wakes internal constructor(private val e: Engine) {
     /** The chat goes from this phone: whoever counts on being heard is told. */
     internal fun Tx.leave(chat: String) {
         val me = e.me.value?.id ?: return
-        wakesOf(chat).filter { !it.gone }.forEach { w -> if (w.sleeper == me && w.yes == Yes.YES && w.maker != me) tell(w.copy(yes = Yes.NO, step = Step.IDLE)) else if (w.maker == me && w.sleeper != me) chat(w.chat)?.takeIf { !it.left }?.let { with(e.chats) { say(it, w.state().copy(at = maxOf(e.now(), w.at + 1), gone = true)) } } }
-        dropWakesOf(chat); dropKv(ALWAYS + chat)
+        wakesOf(chat).filter { !it.gone }.forEach { w -> if (w.sleeper == me && w.yes == Yes.YES && w.maker != me) tell(w.copy(yes = Yes.NO, step = Step.IDLE)) else if (w.maker == me && w.sleeper != me) chat(w.chat)?.takeIf { !it.left }?.let { with(e.chats) { say(it, state(w).copy(at = maxOf(e.now(), w.at + 1), gone = true)) } } }
+        wakesOf(chat).forEach { dropKv(MORE + it.id) }; dropWakesOf(chat); dropKv(ALWAYS + chat)
     }
 
     companion object {
@@ -261,12 +322,17 @@ class Wakes internal constructor(private val e: Engine) {
         private const val LONGEST = 2 * 3_600_000L
         /** The things of the morning list: water, teeth, freshening up, breakfast, leaving home. */
         const val THINGS = 5
-        internal const val ALWAYS = "wakesFrom/"
+        internal const val ALWAYS = "wakesFrom/"; internal const val MORE = "wakeMore/"
+        /** So long after its time, or its last word, a morning without news is said to be one. */
+        const val SILENCE = 15 * 60_000L
         private const val FLAGS = "wakeFlags"
         /** A single one that has had its morning. */
         fun over(w: WakeUp) = w.gone || w.repeat == Repeat.ONCE && w.stateSlot != 0L && w.step == Step.IDLE || w.repeat == Repeat.ONCE && w.state in Woken.ENDS && w.step == Step.IDLE
     }
 }
+
+/** Beside a plan: [call]: when nobody answers, the phone of the one who asked rings and offers a call, and that call may ring on the silent phone. [alone]: the voice without bells. [told]: the last morning that is dealt with. */
+@Serializable data class WakeMore(val call: Boolean = false, val alone: Boolean = false, val told: Long = 0)
 
 object WakeKind { const val CALL = 0; const val GENTLE = 1; const val VOICE = 2; const val WORDS = 3; val ALL = 0..3 }
 object Yes { const val OPEN = 0; const val YES = 1; const val NO = 2 }
@@ -278,4 +344,4 @@ object Woken {
     val ENDS = setOf(AWAKE, SKIPPED, MISSED, OFF); val NEWS = ENDS
 }
 /** What keeps a phone from ringing as it should. */
-object Unable { const val ALARM = 1; const val NOTICE = 2; const val SCREEN = 4; const val BATTERY = 8; const val QUIET = 16 }
+object Unable { const val ALARM = 1; const val NOTICE = 2; const val SCREEN = 4; const val BATTERY = 8; const val QUIET = 16; /** Do not disturb lets not even alarms through. */ const val HUSH = 32 }

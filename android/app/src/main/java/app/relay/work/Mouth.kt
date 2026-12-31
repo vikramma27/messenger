@@ -3,16 +3,27 @@ package app.relay.work
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaDataSource
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import app.relay.core.Engine
+import app.relay.core.FileKind
+import app.relay.core.FileRow
+import app.relay.core.FileState
+import app.relay.core.WakeKind
+import app.relay.core.WakeUp
 import app.relay.graph
+import app.relay.ui.ChannelSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
@@ -21,6 +32,8 @@ interface Mouth {
     /** Comes back when all of it was said, or when this phone cannot. */
     suspend fun say(text: String)
     fun stop()
+    /** Plays what somebody has recorded, to its end. */
+    suspend fun play(open: () -> MediaDataSource, millis: Long) {}
     /** Is there a voice for this language on the phone? */
     suspend fun has(code: String): Boolean = true
 }
@@ -68,7 +81,20 @@ class PhoneMouth(private val c: Context) : Mouth {
 
     override suspend fun has(code: String): Boolean = try { open()?.let { voice(it, code) } != null } finally { stop() }
 
-    override fun stop() { val t = engine; engine = null; runCatching { t?.stop() }; runCatching { t?.shutdown() } }
+    @Volatile private var tape: MediaPlayer? = null
+    override suspend fun play(open: () -> MediaDataSource, millis: Long) {
+        if (c.getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL) return
+        val done = CompletableDeferred<Unit>(); val p = MediaPlayer(); tape = p
+        try {
+            withContext(Dispatchers.IO) {
+                p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                p.setDataSource(open()); p.setOnCompletionListener { done.complete(Unit) }; p.setOnErrorListener { _, _, _ -> done.complete(Unit); true }; p.prepare(); p.start()
+            }
+            withTimeoutOrNull(millis + 3_000) { done.await() }
+        } catch (x: CancellationException) { throw x } catch (_: Exception) { /* a file that cannot be read: the words were said */ } finally { tape = null; runCatching { p.release() } }
+    }
+
+    override fun stop() { val t = engine; engine = null; runCatching { t?.stop() }; runCatching { t?.shutdown() }; runCatching { tape?.stop() } }
 
     internal companion object {
         private const val TRIES = 10
@@ -95,6 +121,13 @@ internal object MorningVoice {
     private var work: Job? = null
 
     fun say(c: Context, text: String): Job { hush(); val app = c.applicationContext; val m = mouth(app); at = m; return app.graph.scope.launch { m.say(text) }.also { work = it } }
+    /** The recording of a wake-up, once it is on this phone. */
+    suspend fun tape(e: Engine, w: WakeUp): FileRow? = if (w.kind != WakeKind.VOICE || w.voice.isEmpty()) null else e.tx { files(w.voice).firstOrNull { it.kind == FileKind.VOICE && it.state == FileState.READY } }
+    /** After "I am coming": the greeting where it is wished for, then the whole recording. An answer ends both. */
+    suspend fun welcome(c: Context, e: Engine, w: WakeUp, who: String?, text: String): Job {
+        val f = tape(e, w); hush(); val app = c.applicationContext; val m = mouth(app); at = m; val speaks = e.settings.value.wakeSpeaks
+        return app.graph.scope.launch { if (speaks) m.say(greeting(who, text)); if (f != null) m.play({ ChannelSource { e.media.seek(f) } }, f.millis.coerceIn(0, 60_000)) }.also { work = it }
+    }
     /** Looks the evening before whether there is a voice. The phone's speaking service begins to fetch one by itself when it is asked for the first time. */
     suspend fun ready(c: Context): Boolean = mouth(c.applicationContext).has(Locale.ENGLISH.language)
     /** What is said to somebody who is coming: only what the page may show, too. */
@@ -107,7 +140,7 @@ internal object MorningVoice {
     suspend fun accept(e: Engine, id: String) {
         val w = e.tx { wake(id) } ?: return
         val long = if (e.settings.value.wakeSpeaks) Morning.words(e, w).let { PhoneMouth.length(greeting(it.first, it.second)) } else 0
-        e.wakes.accepted(id, Morning.clock(), long)
+        e.wakes.accepted(id, Morning.clock(), long + (tape(e, w)?.millis ?: 0).coerceIn(0, 60_000))
     }
 
     fun hush() { at?.stop(); at = null; work?.cancel(); work = null }

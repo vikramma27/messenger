@@ -70,6 +70,29 @@ class WakesTest {
         assertTrue("no fourth one", b.due(now).isEmpty()); assertEquals(Woken.MISSED, b.wake(id)!!.state); assertEquals("a single one is over", 0L, b.wake(id)!!.next); assertTrue(Wakes.over(b.wake(id)!!))
         until("the other one hears it") { a.wake(id)?.state == Woken.MISSED }; b.plans(now); assertTrue(b.due(now + 86_400_000).isEmpty())
     }
+    private suspend fun calling(a: Phone, b: Phone, repeat: Int = Repeat.ONCE): String {
+        val id = a.e.wakes.ask(b.id, 360, repeat, 0, day, text = "The train", call = true); until("asked") { b.wake(id) != null }; assertTrue(b.e.wakes.more(id).call); b.e.wakes.agree(id, true); until("agreed") { a.wake(id)?.yes == Yes.YES }
+        a.e.tx { put(a.wake(id)!!.copy(zone = "Asia/Kolkata")) }; return id
+    }
+    /** The phone was off or without a network: nothing is heard of it, and that is said once, a quarter of an hour later. */
+    @Test fun noWordIsAlsoAnAnswer() = runBlocking {
+        val (a, b) = pair(); val id = calling(a, b, Repeat.DAILY); assertEquals(at(6, 15), a.e.wakes.nextUnheard()); assertTrue(a.e.wakes.silent(at(6, 14)).isEmpty())
+        assertEquals(listOf(id), a.e.wakes.silent(at(6, 15)).map { it.id }); assertTrue("once", a.e.wakes.silent(at(6, 20)).isEmpty()); assertEquals("and again the next day", at(6, 15, day + 1), a.e.wakes.nextUnheard())
+        assertTrue("my own phone was off for days: nobody is rung for what is long over", a.e.wakes.silent(at(9, 0, day + 3)).isEmpty()); assertEquals(at(6, 15, day + 4), a.e.wakes.nextUnheard())
+        a.e.tx { put(a.wake(id)!!.copy(state = Woken.LATER, stateAt = at(6, 1, day + 4), until = at(6, 31, day + 4))) }; assertEquals("sleeps on, and was heard", at(6, 46, day + 4), a.e.wakes.nextUnheard())
+        a.e.tx { put(a.wake(id)!!.copy(state = Woken.AWAKE, stateAt = at(6, 32, day + 4))) }; assertTrue(a.e.wakes.silent(at(6, 50, day + 4)).isEmpty()); assertEquals(at(6, 15, day + 5), a.e.wakes.nextUnheard())
+        a.e.wakes.stop(id); assertNull(a.e.wakes.nextUnheard())
+    }
+    @Test fun theOneWhoAskedMayCallOnceNobodyAnswers() = runBlocking {
+        val (a, b) = pair(); val id = calling(a, b); val over = at(6, 9)
+        assertFalse("nothing has happened", a.e.wakes.callNow(id, over)); assertFalse(b.e.wakes.mayRing(a.id, over))
+        a.e.tx { put(a.wake(id)!!.copy(state = Woken.MISSED, stateAt = over)) }; b.e.tx { put(b.wake(id)!!.copy(state = Woken.MISSED, stateAt = over)) }
+        assertTrue(a.e.wakes.callNow(id, over)); assertFalse("once a morning", a.e.wakes.callNow(id, over)); assertTrue("and it is not said again as silence", a.e.wakes.silent(at(6, 20)).isEmpty())
+        assertTrue(b.e.wakes.mayRing(a.id, over + 60_000)); assertFalse("half an hour", b.e.wakes.mayRing(a.id, over + 31 * 60_000)); assertFalse("only this person", b.e.wakes.mayRing("somebody", over + 60_000))
+        b.e.wakes.agree(id, false); assertFalse("taken back", b.e.wakes.mayRing(a.id, over + 60_000))
+        val c = agreed(a, b, minute = 400); b.e.tx { put(b.wake(c)!!.copy(state = Woken.MISSED, stateAt = over)) }; assertFalse("agreed without a call", b.e.wakes.mayRing(a.id, over + 60_000))
+        a.e.wakes.ask(b.id, 400, Repeat.ONCE, 0, day, text = "The train", id = c, call = true); until("a call is something new to agree to") { b.wake(c)?.yes == Yes.OPEN && a.wake(c)?.yes == Yes.OPEN }
+    }
     @Test fun againInAWhileButNotForEver() = runBlocking {
         val (a, b) = pair(); val id = agreed(a, b); b.plans(at(5, 0)); var now = at(6, 0); b.due(now); b.e.wakes.ringing(id, now); b.e.wakes.accepted(id, now)
         assertFalse("nobody sleeps on for two hours", b.e.wakes.nap(id, 120, now)); assertFalse(b.e.wakes.nap(id, 0, now)); assertTrue(b.e.wakes.nap(id, 5, now)); assertEquals(at(6, 5), b.wake(id)!!.next); until("told") { a.wake(id)?.state == Woken.LATER }

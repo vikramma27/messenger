@@ -83,7 +83,7 @@ internal fun wokenTitle(w: WakeUp, name: String): String = when {
 }
 internal fun wokenNote(c: Context, w: WakeUp): String = when {
     w.yes == Yes.NO -> ""
-    w.state == Woken.MISSED -> "It rang ${Wakes.ROUNDS} times. You could call them."
+    w.state == Woken.MISSED -> "It rang ${Wakes.ROUNDS} times, until ${android.text.format.DateFormat.getTimeFormat(c).format(java.util.Date(w.stateAt))}. You could call them."
     w.state == Woken.OFF -> "It could not ring at ${minuteWords(c, w.minute)}. You could call them."
     else -> wakeWhen(c, w)
 }
@@ -153,9 +153,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asking(chat: String, 
     val voice = remember { VoiceTake(c) }; DisposableEffect(Unit) { onDispose { voice.drop() } }
     var asks by rememberSaveable { mutableStateOf("") }; var stop by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
     val gone = w?.gone == true
+    var call by rememberSaveable(w?.id) { mutableStateOf(false) }; var alone by rememberSaveable(w?.id) { mutableStateOf(false) }; var known by rememberSaveable(w?.id) { mutableStateOf(w == null) }
+    LaunchedEffect(w?.id) { if (!known && w != null) a.engine.wakes.more(w.id).let { call = it.call; alone = it.alone; known = true } }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(16.dp), Arrangement.spacedBy(14.dp)) {
         if (w != null) Card(out = 0.dp) { Item(wakeState(c, w, name, true, own), if (own) null else flagWords(w.flags, name) ?: apart(w, name), R.drawable.ic_alarm) }
-        if (w != null && !own && (w.state == Woken.MISSED || w.state == Woken.OFF)) Button("Open the chat to call", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_call) { nav.talk(chat) }
+        if (w != null && !own && (w.state == Woken.MISSED || w.state == Woken.OFF)) { val call = app.relay.calls.rememberCaller(); Button("Call now", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_call) { call(chat, false) } }
         if (w != null && !own && w.shares) Card(out = 0.dp) { MORNING.forEachIndexed { i, t -> val on = w.steps and (1 shl i) != 0; Item(t, if (on) "Done" else null, if (on) R.drawable.ic_check_circle else R.drawable.ic_schedule) } }
         Say("When", Type.label, color = Ui.c.text2)
         Item("Time", minuteWords(c, minute), R.drawable.ic_alarm) { asks = "time" }
@@ -174,14 +176,16 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asking(chat: String, 
             WakeKind.WORDS -> "Your words stand large on the page, with clear bells, and are read out if the phone has a voice for them."
             else -> "Clear bells, like a call that does not give up at once."
         }, Type.bodySmall, color = Ui.c.text2)
-        if (kind == WakeKind.VOICE) VoicePart(voice, w?.voice?.isNotEmpty() == true)
+        if (kind == WakeKind.VOICE) { VoicePart(voice, w?.voice?.isNotEmpty() == true); Card(out = 0.dp) { Toggle("Only your voice", "No bells below it. The last round has them all the same, and so has a phone that cannot play your voice.", alone, icon = R.drawable.ic_mic) { alone = it } } }
         Field(text, { text = it.take(Wakes.TEXT) }, if (kind == WakeKind.WORDS) "Your words" else "A few words (if you like)", hint = "The train goes at seven", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
+        WakeWriter(text, minute, if (own) null else name) { text = it }
+        if (!own) Card(out = 0.dp) { Toggle("Call if nobody answers", "This phone then rings for a minute and offers to call $name with one touch. That call rings on their phone even if it is silent. Nothing calls by itself, and $name sees this before saying yes.", call, icon = R.drawable.ic_call) { call = it } }
         Say(if (own) "It rings on this phone, also without the internet and after a restart." else "$name is asked first. After a yes their phone rings by itself, also without the internet. It rings up to ${Wakes.ROUNDS} times, and you hear how it went.", Type.caption, color = Ui.c.text3)
         if (own) Needs()
         if (w != null && !gone) Button("Take it back", Modifier.fillMaxWidth(), Btn.TEXT) { stop = true }
     }
     Box(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp)) {
-        val ready = !gone && !busy && !voice.on && (kind != WakeKind.WORDS || text.isNotBlank()) && (kind != WakeKind.VOICE || voice.done != null || w?.voice?.isNotEmpty() == true)
+        val ready = !gone && !busy && known && !voice.on && (kind != WakeKind.WORDS || text.isNotBlank()) && (kind != WakeKind.VOICE || voice.done != null || w?.voice?.isNotEmpty() == true)
         Button(if (w != null) "Save" else if (own) "Set it" else "Ask $name", Modifier.fillMaxWidth(), enabled = ready, busy = busy) {
             val wall = if (repeat == Repeat.ONCE) Nudges.instant(Nudges.slot(start, minute), ZoneId.systemDefault()) else Long.MAX_VALUE
             // Where the other one lives it may be earlier: only what is over everywhere is refused.
@@ -190,7 +194,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asking(chat: String, 
             a.run({ nav.back(); a.say(if (w != null) "Changed" else if (own) "The alarm is set" else "$name is asked now") }) {
                 try {
                     val said = if (kind == WakeKind.VOICE) voice.take()?.let { (f, ms, wave) -> chats.send(chat, "", listOf(withContext(Dispatchers.IO) { Attach.voice(engine, f, ms, wave) }), memory = Memory(newId(), "wake")) } ?: w?.voice.orEmpty() else ""
-                    engine.wakes.ask(chat, minute, repeat, days, start, kind, text, said, w?.id)
+                    engine.wakes.ask(chat, minute, repeat, days, start, kind, text, said, w?.id, call, alone)
                     Timers.plan(c, engine)
                 } catch (x: Throwable) { busy = false; throw x }
             }
@@ -219,6 +223,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asked(w: WakeUp, name
         Say(wakeState(c, w, name, false, false), Type.titleSmall)
         if (w.gone) return@Column
         if (w.yes != Yes.YES) Say("$name would like to wake you. Your phone would ring at this time by itself, and $name would see whether you are awake. Nothing rings without your yes, and you can take it back at any time.", Type.body, color = Ui.c.text2)
+        val more by remember(w.id) { a.engine.wakes.moreFlow(w.id) }.collectAsStateWithLifecycle(app.relay.core.WakeMore())
+        if (more.call) Card(out = 0.dp) { Item("$name may call if you do not answer", "For half an hour after that their call rings here like an alarm, also when the phone is silent. You answer it as always.", R.drawable.ic_call) }
         Toggle("Always from $name", "Also later times, without asking you again", if (w.yes == Yes.YES) always != null else every) { on -> if (w.yes == Yes.YES) a.run { engine.wakes.always(w.chat, on); Timers.plan(c, engine) } else every = on }
         if (w.yes == Yes.YES && w.here) Needs()
     }
@@ -248,6 +254,7 @@ internal fun Needs() {
         if (x and Unable.NOTICE != 0) Item("Allow notifications", "Without them nothing can ring", R.drawable.ic_notifications) { access.openNotifications() }
         if (x and Unable.SCREEN != 0) Item("Allow the page before the locked screen", "Without it only a small note comes, with the sound", R.drawable.ic_call) { access.askFullScreen() }
         if (x and Unable.BATTERY != 0) Item("The battery saver holds the app back", "Allow it to work in the background", R.drawable.ic_bolt) { access.openDetails() }
+        if (x and Unable.HUSH != 0) Item("Do not disturb is on, with total silence", "Allow alarms there, or nothing can be heard", R.drawable.ic_notifications_off) { runCatching { c.startActivity(android.content.Intent("android.settings.ZEN_MODE_SETTINGS")) } }
         if (x and Unable.QUIET != 0) Item("The alarms of this phone are silent", "Turn up the volume of alarms, or it only trembles", R.drawable.ic_notifications_off) { runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)) } }
         Toggle("It speaks to you", "After “I am coming” your phone says who wakes you and reads the words out, and says when it rings again. With a voice that is on this phone, never over the internet.", s.wakeSpeaks, icon = R.drawable.ic_volume_up) { on -> a.run { engine.save { it.copy(wakeSpeaks = on) } } }
         if (s.wakeSpeaks && !voice) Item("No voice on this phone yet", "It rings all the same. Android can fetch a voice: touch here for its settings", R.drawable.ic_volume_up) { runCatching { c.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS")) } }
@@ -279,6 +286,7 @@ private fun Speech(code: String) {
 private fun flagWords(flags: Int, name: String): String? = when {
     flags and Unable.NOTICE != 0 -> "The phone of $name does not allow notifications. It cannot ring like that."
     flags and Unable.ALARM != 0 -> "The phone of $name does not allow exact alarms. It may ring some minutes late."
+    flags and Unable.HUSH != 0 -> "Do not disturb is on there and lets no alarm through just now."
     flags and Unable.QUIET != 0 -> "The alarms of that phone are silent just now."
     flags and Unable.SCREEN != 0 -> "The page cannot come before the locked screen there. It rings all the same."
     flags and Unable.BATTERY != 0 -> "The battery saver holds the app back there."

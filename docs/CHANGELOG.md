@@ -6,6 +6,8 @@ The lock of the assistant asks again by itself after its question was put away o
 
 Calls over the locked screen: Android switches them off for everything that is installed by hand. An update from inside the app now hands on what was allowed, and the note says why it happened.
 
+Waking somebody up: when nobody answers, your phone rings for a minute and offers to call; that call rings on their phone also when it is silent, if they agreed to it. A recorded voice goes on after "I am coming", to its end, and can wake alone, without bells. "5, 10, 15 minutes" and a time of your own stand on the ringing page already. The assistant writes the words for the morning, in English, Tamil or Tanglish.
+
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.
 
 ## 1.9.2, 31 December 2026

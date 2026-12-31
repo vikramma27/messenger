@@ -133,7 +133,11 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
         announce(c)
         // On screen there is no notification to tap: the page itself opens.
         if (graph.visible.value) app.startActivity(Calls.intent(app))
-        if (c.soft) soft() else ring()
+        if (c.soft) soft() else {
+            ring()
+            // After a wake-up nobody answered, agreed to together with this: then this one person's call rings like the alarm did.
+            if (tone == null) scope.launch { if (graph.engine.wakes.mayRing(c.chat, System.currentTimeMillis()) && graph.calls.now.value === c && c.stage == Stage.ASKING && tone == null) wake() }
+        }
         register(c)
     }
 
@@ -200,7 +204,7 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
     }
 
     override fun outgoing(c: Call) {
-        graph.notifier.cancel("m-${c.chat}")
+        graph.notifier.cancel("m-${c.chat}"); graph.notifier.cancel("wc-${c.chat}")
         CallService.start(app)
         register(c)
         play(R.raw.dialing, true, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)
@@ -298,13 +302,20 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
         if (tone == null) play(Voice.LOOM.ring, true, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
     }
 
+    /** As loud as alarms: also on a silent phone. */
+    private fun wake() {
+        play(Voice.LOOM.ring, true, AudioAttributes.USAGE_ALARM)
+        @Suppress("DEPRECATION") val v = app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        if (buzz == null && v.hasVibrator()) { v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 220, 500, 1_800), 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()); buzz = v }
+    }
+
     /** What the person left of a kind of sound under Volume. */
     private fun part(kind: Heard) = Volume.part(kind.of(graph.engine.settings.value))
 
     private fun play(res: Int, loop: Boolean, usage: Int) = play(Uri.parse("android.resource://${app.packageName}/$res"), loop, usage)
     private fun play(uri: Uri, loop: Boolean, usage: Int) {
         tone?.release()
-        val part = part(if (usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE) Heard.RING else Heard.VOICES)
+        val part = if (usage == AudioAttributes.USAGE_ALARM) 1f else part(if (usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE) Heard.RING else Heard.VOICES)
         tone = runCatching { MediaPlayer.create(app, uri, null, AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), audio.generateAudioSessionId())?.apply { isLooping = loop; setVolume(part, part); if (!loop) setOnCompletionListener { it.release(); if (tone === it) tone = null }; start() } }.getOrNull()
     }
 

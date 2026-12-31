@@ -47,7 +47,7 @@ object Timers {
             Rings.tidy(c, e)
         }
         unlessFull { Morning.plan(c, e) }
-        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }.let { t -> listOfNotNull(t, if (e.me.value == null) null else e.nears.next(System.currentTimeMillis()), if (e.me.value == null) null else e.sos.run()?.takeIf { it.counts }?.due?.minus(ahead), PlayBells.next(c, e)).minOrNull() }
+        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }.let { t -> listOfNotNull(t, if (e.me.value == null) null else e.nears.next(System.currentTimeMillis()), if (e.me.value == null) null else e.wakes.nextUnheard()?.minus(ahead), if (e.me.value == null) null else e.sos.run()?.takeIf { it.counts }?.due?.minus(ahead), PlayBells.next(c, e)).minOrNull() }
             ?.let { if (stuck) maxOf(it, System.currentTimeMillis() + 15 * 60_000L) else it }
         val alarms = c.getSystemService(AlarmManager::class.java)
         val go = PendingIntent.getBroadcast(c, 0, Intent(c, DueReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -107,6 +107,7 @@ object Timers {
             remind(c, e)
             greet(c, e)
             unlessFull { PlayBells.ring(c, e) }
+            unlessFull { missed(c, e) }
             if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true || lineless(e)) {
                 send(c, e)
                 delay(1_200)
@@ -115,6 +116,10 @@ object Timers {
         }
         if (whole == null) goOn(c) // a slow phone: the seconds were over before all was done, and an alarm rings only once
     }
+
+    /** Somebody was to be woken, and no word has come from their phone: whoever wanted to call then is told. */
+    internal suspend fun missed(c: Context, e: Engine) { if (e.me.value != null) for (w in e.wakes.silent(Morning.clock() + ahead(e))) c.graph.notifier.ringFor(e, w, true) }
+    private fun ahead(e: Engine) = e.now() - System.currentTimeMillis()
 
     /** The greetings whose time has come. They are written down here and go out like any message, as soon as there is a network. */
     internal suspend fun greet(c: Context, e: Engine) {

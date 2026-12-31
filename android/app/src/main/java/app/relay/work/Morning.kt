@@ -21,8 +21,6 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.relay.R
 import app.relay.core.Engine
-import app.relay.core.FileKind
-import app.relay.core.FileState
 import app.relay.core.Preview
 import app.relay.core.Step
 import app.relay.core.Unable
@@ -79,6 +77,7 @@ object Morning {
         if (Build.VERSION.SDK_INT >= 34 && !m.canUseFullScreenIntent()) x = x or Unable.SCREEN
         if (Build.VERSION.SDK_INT >= 28 && c.getSystemService(ActivityManager::class.java).isBackgroundRestricted) x = x or Unable.BATTERY
         if (c.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM) == 0) x = x or Unable.QUIET
+        if (m.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE) x = x or Unable.HUSH
         return x
     }
 
@@ -202,8 +201,8 @@ class MorningService : Service() {
             Morning.now.value = w.id
             val (who, words) = Morning.words(e, w)
             shown = note(w, who, words).also { startIt(it) }
-            val voice = if (w.kind == WakeKind.VOICE && w.voice.isNotEmpty()) e.tx { files(w.voice).firstOrNull { it.kind == FileKind.VOICE && it.state == FileState.READY } } else null
-            ring(w.kind, w.round, voice?.let { f -> { ChannelSource { e.media.seek(f) } } })
+            val voice = MorningVoice.tape(e, w)
+            ring(w.kind, w.round, voice?.let { f -> { ChannelSource { e.media.seek(f) } } }, e.wakes.more(w.id).alone)
             withTimeoutOrNull(Wakes.RING) { e.dao.wakeFlow(w.id).first { it == null || it.gone || it.step != Step.RINGS || it.yes != Yes.YES } }
             hush()
             val then = e.tx { wake(w.id) }
@@ -221,11 +220,11 @@ class MorningService : Service() {
     private fun startIt(n: Notification) { graph.notifier.cancel(Morning.TAG); val was = number; number = if (was == RINGS) RINGS + 1 else RINGS; runCatching { inFront(n) }.onFailure { number = was } }
     private fun time(at: Long) = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(at))
 
-    private fun ring(kind: Int, round: Int, voice: (() -> android.media.MediaDataSource)?) {
+    private fun ring(kind: Int, round: Int, voice: (() -> android.media.MediaDataSource)?, alone: Boolean = false) {
         hush(); MorningVoice.hush()
         // Somebody who is on the phone is not asleep: the phone only trembles.
         val talks = getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL
-        sound = Morning.loud(this).also { x -> runCatching { x.start(kind, round, voice, talks) } }
+        sound = Morning.loud(this).also { x -> runCatching { x.start(kind, round, voice, talks, alone) } }
     }
     private fun hush() { sound?.let { runCatching { it.stop() } }; sound = null }
 

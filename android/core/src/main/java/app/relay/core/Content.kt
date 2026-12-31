@@ -276,7 +276,8 @@ data class NudgeMark(val id: String, val seen: Long, val slot: Long = 0, val sta
  * with the recording for the morning. The newest version ([at]) wins.
  */
 @Serializable @SerialName("wake")
-data class WakeState(val id: String, val minute: Int, val repeat: Int, val days: Int, val start: Long, val kind: Int = 0, val text: String = "", val voice: String = "", val at: Long, val gone: Boolean = false) : Content
+data class WakeState(val id: String, val minute: Int, val repeat: Int, val days: Int, val start: Long, val kind: Int = 0, val text: String = "", val voice: String = "", val at: Long, val gone: Boolean = false,
+    /** See [WakeMore]. */ val call: Boolean = false, val alone: Boolean = false) : Content
 
 /** What the phone that rings tells: whether its person agreed ([yes]) to the version [seen], how the last morning went, and what keeps it from ringing. */
 @Serializable @SerialName("wakeMark")

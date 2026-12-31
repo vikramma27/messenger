@@ -273,4 +273,10 @@ Found on a virtual phone: before the open app the line was gone for more than ha
 | It is taken back by the other one while it rings | it falls silent at once | `WakeAppTest.takenBackWhileItRingsItIsQuiet` |
 | The wake-up belongs to a hidden chat | neither the name nor the words stand on the locked screen | `WakeAppTest.aHiddenChatGivesNothingAway` |
 | The answer is spoken with "five minutes more" | it rings again after exactly that time, and the other one sees it | `WakeAppTest.fiveMinutesMoreByVoice` |
+| A wake-up comes with a recording and is answered with "I am coming" | the recording goes on to its end, then the time for the answer begins; an answer stops it | `WakeAppTest.theRecordingGoesOnAfterIAmComing` |
+| Somebody wants to sleep on while it still rings | 5, 10, 15 minutes or a time of their own, already on the ringing page | `WakeAppTest.laterCanBeChosenWhileItRings` |
+| Nobody answers and the one who asked wanted to call then | their phone rings for a minute and offers the call, once a morning; no call begins by itself; out of a hidden chat there is no name and no such button | `WakeAppTest.whoWantedToCallIsRung`, `WakesTest.theOneWhoAskedMayCallOnceNobodyAnswers` |
+| No word comes from the phone that was to ring | said once, a quarter of an hour after the time or the last word; never for what is long over | `WakesTest.noWordIsAlsoAnAnswer` |
+| That call comes to a phone that is silent | it rings like an alarm for half an hour after the missed wake-up, only from this person and only if that was agreed to | `OutsideEdgesTest.aCallIsHeardWhenItsToneIsGoneAndSilentWhereSilenceIsWanted`, `WakeAppTest.theCallIsNamedBeforeTheYes` |
+| Words for the morning are wished for and no model is on the phone | the app's own sentences, with what was typed; they only fill the field | `WakeAppTest.wordsAreWrittenForMe` |
 | The recogniser writes a word wrongly | the known mistakes are understood, everything else is asked again and never guessed | `WakeWordsTest.asTheRecogniserWritesIt`, `WakeWordsTest.whatIsNotSureIsNotGuessed` |

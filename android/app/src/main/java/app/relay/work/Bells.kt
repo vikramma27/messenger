@@ -20,8 +20,8 @@ import kotlin.math.sin
 
 /** What wakes somebody. Tests put a quiet one in. */
 interface Loud {
-    /** [round]: 1 begins softly, each later one sooner and louder. [voice]: what the other person has said for this morning. [quiet]: only trembling. */
-    fun start(kind: Int, round: Int, voice: (() -> MediaDataSource)?, quiet: Boolean)
+    /** [round]: 1 begins softly, each later one sooner and louder. [voice]: what the other person has said for this morning. [quiet]: only trembling. [alone]: the voice without bells, as long as it can be played; the last round has them all the same. */
+    fun start(kind: Int, round: Int, voice: (() -> MediaDataSource)?, quiet: Boolean, alone: Boolean = false)
     fun stop()
 }
 
@@ -33,12 +33,15 @@ class Bells(private val c: Context) : Loud {
     private val how = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     private val shaker get() = c.getSystemService(Vibrator::class.java)
 
-    override fun start(kind: Int, round: Int, voice: (() -> MediaDataSource)?, quiet: Boolean) {
+    override fun start(kind: Int, round: Int, voice: (() -> MediaDataSource)?, quiet: Boolean, alone: Boolean) {
         on = true
         tremble(kind, round)
         if (quiet) return
-        thread(name = "bells", isDaemon = true) { runCatching { play(kind, round) }.onFailure { runCatching { spare() } } }
-        if (voice != null) thread(name = "voice", isDaemon = true) { runCatching { say(voice) } }
+        fun bells() = thread(name = "bells", isDaemon = true) { runCatching { play(kind, round) }.onFailure { runCatching { spare() } } }
+        val only = alone && voice != null && round < app.relay.core.Wakes.ROUNDS
+        if (!only) bells()
+        // A voice that cannot be played wakes nobody: then the bells do it.
+        if (voice != null) thread(name = "voice", isDaemon = true) { runCatching { say(voice, if (only) 0 else 6_000) }.onFailure { if (only && on) bells() } }
     }
 
     private fun tremble(kind: Int, round: Int) {
@@ -49,14 +52,15 @@ class Bells(private val c: Context) : Loud {
     }
 
     /** The voice after a few bells, again and again, with the bells softly below it. */
-    private fun say(open: () -> MediaDataSource) {
-        Thread.sleep(6_000)
+    private fun say(open: () -> MediaDataSource, first: Long) {
+        Thread.sleep(first)
         while (on) {
-            val done = java.util.concurrent.CountDownLatch(1)
-            val p = MediaPlayer().apply { setAudioAttributes(how); setDataSource(open()); setOnCompletionListener { done.countDown() }; setOnErrorListener { _, _, _ -> done.countDown(); true }; prepare() }
+            val done = java.util.concurrent.CountDownLatch(1); var bad = false
+            val p = MediaPlayer().apply { setAudioAttributes(how); setDataSource(open()); setOnCompletionListener { done.countDown() }; setOnErrorListener { _, _, _ -> bad = true; done.countDown(); true }; prepare() }
             talker = p
             try { if (!on) return; under = 0.18f; p.start(); done.await(70, java.util.concurrent.TimeUnit.SECONDS) } finally { under = 1f; talker = null; runCatching { p.release() } }
-            for (i in 0 until 40) if (on) Thread.sleep(100)
+            check(!bad) { "voice" }
+            for (i in 0 until if (first == 0L) 15 else 40) if (on) Thread.sleep(100)
         }
     }
 

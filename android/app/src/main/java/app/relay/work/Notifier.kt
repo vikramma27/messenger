@@ -27,11 +27,13 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.relay.ui.PATCH_WORDS
+import app.relay.ui.minuteWords
 import app.relay.ui.wokenNote
 import app.relay.ui.wokenTitle
 import app.relay.Graph
 import app.relay.MainActivity
 import app.relay.R
+import app.relay.calls.CallBack
 import app.relay.core.Chained
 import app.relay.core.ChainItem
 import app.relay.core.Chat
@@ -48,6 +50,7 @@ import app.relay.core.Preview
 import app.relay.core.Seen
 import app.relay.core.Settings
 import app.relay.core.Trouble
+import app.relay.core.WakeUp
 import app.relay.core.ShareChat
 import app.relay.graph
 import app.relay.ui.decode
@@ -307,6 +310,7 @@ class Notifier(private val graph: Graph) {
         for (x in runCatching { system.activeNotifications.toList() }.getOrDefault(emptyList())) {
             val tag = x.tag ?: continue; if (x.id != MESSAGE || x.notification.extras.getBoolean(NAMELESS)) continue
             val of = when {
+                tag == "wc-$chat" -> { drop(tag); false } // its button would call out of a hidden chat
                 tag.startsWith("n-") -> tag.endsWith("-$chat")
                 tag.startsWith("w-") -> e.tx { wake(tag.drop(2)) }?.chat == chat
                 tag.startsWith("l-") -> e.tx { later(tag.drop(2)) }?.chat == chat
@@ -412,7 +416,28 @@ class Notifier(private val graph: Graph) {
         if (w == null || w.gone || w.maker == w.sleeper) return
         val nameless = hidden || s.preview == Preview.NOTHING; val name = if (nameless) "Your contact" else who ?: "Your contact"
         show("w-$id", base(REMIND, wokenTitle(w, name), wokenNote(app, w), open = if (hidden) "home" else "wake/${w.chat}/$id", shown = "Wake-up", sign = R.drawable.ic_alarm).apply { if (nameless) extras.putBoolean(NAMELESS, true) })
+        if (e.wakes.callNow(id, e.now())) ringFor(e, w, false)
         if (!hidden && e.tx { chat(w.chat) }?.locked == true) bare(e, w.chat)
+    }
+
+    /**
+     * Nobody has answered a wake-up, and the one who asked wanted to call then: their phone rings for a while and offers the call. It never calls by itself:
+     * a microphone opens only when a person touches it. The quiet note about the wake-up stays when this one is gone. [silent]: not even a word has come.
+     */
+    internal suspend fun ringFor(e: Engine, w: WakeUp, silent: Boolean) {
+        val s = e.settings.value; if (!s.notify) return
+        val (who, row) = e.tx { contact(w.sleeper)?.shown to chat(w.chat) }; if (row == null) return
+        val nameless = row.locked || s.preview == Preview.NOTHING; val name = if (nameless) "Your contact" else who ?: "Your contact"
+        val title = if (silent) "No word from the phone of $name" else wokenTitle(w, name); val open = if (row.locked) "home" else "wake/${w.chat}/${w.id}"
+        if (silent) show("w-${w.id}", base(REMIND, title, "It was to ring at ${minuteWords(app, w.minute)}. It may be off or without a network.", open = open, shown = "Wake-up", sign = R.drawable.ic_alarm).setSilent(true).apply { if (nameless) extras.putBoolean(NAMELESS, true) })
+        if (manager.getNotificationChannel(WAKECALL) == null) manager.createNotificationChannel(made(WAKECALL, "Nobody answers a wake-up", "Rings when somebody you wanted to wake does not answer, and offers to call", NotificationManager.IMPORTANCE_HIGH) {
+            setSound(android.provider.Settings.System.DEFAULT_RINGTONE_URI, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); enableVibration(true) })
+        val b = base(WAKECALL, title, "Call them now?", open = open, shown = "Nobody answers a wake-up", sign = R.drawable.ic_alarm).setTimeoutAfter(RINGS_FOR)
+        // Out of a hidden chat nothing rings from here: its lock comes first.
+        if (!row.locked) b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_call, "Call now", PendingIntent.getActivity(app, "wc-${w.chat}".hashCode(), CallBack.intent(app, w.chat, false), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
+        b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_close, "Not now", action(CALM, w.chat, false)).build())
+        try { manager.notify("wc-${w.chat}", MESSAGE, b.build().apply { flags = flags or Notification.FLAG_INSISTENT }) } catch (_: SecurityException) { /* notifications are not allowed */ }
+        if (!row.locked && e.tx { chat(w.chat) }?.locked == true) { drop("wc-${w.chat}"); bare(e, w.chat) }
     }
 
     private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.shows(chat) || graph.calls.telling == chat // also over a game table, and on the page of a call
@@ -882,7 +907,7 @@ class Notifier(private val graph: Graph) {
     /** Whether Android shows what goes to this channel: notifications allowed for the app and the channel not switched off. */
     fun allowed(channel: String) = manager.areNotificationsEnabled() && manager.getNotificationChannel(now(channel))?.importance != NotificationManager.IMPORTANCE_NONE
 
-    fun clear(chat: String) { drop(chat); began.remove(chat); rang.remove(chat); listOf("r-", "f-", "m-", "n-", "sos-", "n-chain-", "n-guess-").forEach { drop(it + chat) }; summary(without = chat) } // the chat shows the missed call as well
+    fun clear(chat: String) { drop(chat); began.remove(chat); rang.remove(chat); listOf("r-", "f-", "m-", "n-", "sos-", "n-chain-", "n-guess-", "wc-").forEach { drop(it + chat) }; summary(without = chat) } // the chat shows the missed call as well
     fun cancel(tag: String) = drop(tag)
 
     fun intent(target: String) = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("open:$target")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -894,7 +919,7 @@ class Notifier(private val graph: Graph) {
     companion object {
         internal const val SAID = "games/said"
         private val SAID_OF = MapSerializer(String.serializer(), Said.serializer())
-        const val MESSAGES = "messages"; const val GROUPS = "groups"; const val QUIET = "quiet"; const val GAMES = "games"; const val CALLS = "calls"; const val ONGOING = "ongoing"
+        const val MESSAGES = "messages"; const val GROUPS = "groups"; const val QUIET = "quiet"; const val GAMES = "games"; const val CALLS = "calls"; const val WAKECALL = "wakecall"; const val CALM = "app.relay.CALM"; private const val RINGS_FOR = 60_000L; const val ONGOING = "ongoing"
         const val MISSED = "missed"; const val REMIND = "remind"; const val CONNECTION = "connection"
         const val MESSAGE = 1; const val LINK = 2; const val CALL = 3; const val PLACE = 4; const val MODEL = 5
         const val REPLY = "reply"; const val READ = "read"
@@ -946,6 +971,7 @@ class ActionReceiver : BroadcastReceiver() {
                 val e = c.graph.ready()
                 when (i.action) {
                     Notifier.READ -> e.chats.read(chat)
+                    Notifier.CALM -> { c.graph.notifier.cancel("wc-$chat"); return@launch }
                     Notifier.REPLY -> RemoteInput.getResultsFromIntent(i)?.getCharSequence(Notifier.REPLY)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
                         c.graph.notifier.answering(e, chat, it) { e.chats.send(chat, it); e.chats.read(chat) } // the answer shows at once; without a connection it waits in the chat and goes later
                         return@launch

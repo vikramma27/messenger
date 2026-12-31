@@ -123,10 +123,10 @@ internal fun MorningPage(e: Engine, id: String, onClose: () -> Unit, onOut: (Str
     LaunchedEffect(x.step == Step.ASKS, words == null) {
         if (x.step != Step.ASKS) { greeted = false; return@LaunchedEffect }
         val t = words ?: return@LaunchedEffect
-        if (s.wakeSpeaks && !greeted) { delay(500); MorningVoice.say(c, MorningVoice.greeting(t.first, t.second)).join() }
+        if (!greeted) { delay(500); MorningVoice.welcome(c, e, x, t.first, t.second).join() } // what was recorded goes on to its end
         greeted = true
     }
-    fun nap(minutes: Int) = then { if (e.wakes.nap(id, minutes, Morning.clock())) { aloud("Okay. I ring again in $minutes minutes. Do not fall back into deep sleep."); onClose() } else asleep = if (x.naps >= Wakes.NAPS) "That was ${Wakes.NAPS} times. Now it is time to get up." else "Not that long: an hour in all is the most." }
+    fun nap(minutes: Int) = then { if (e.wakes.nap(id, minutes, Morning.clock())) { aloud("Okay. I ring again at ${minuteWords(c, java.time.Instant.ofEpochMilli(Morning.clock() + minutes * 60_000L).atZone(java.time.ZoneId.systemDefault()).let { it.hour * 60 + it.minute })}. Do not fall back into deep sleep."); onClose() } else asleep = if (x.naps >= Wakes.NAPS) "That was ${Wakes.NAPS} times. Now it is time to get up." else "Not that long: an hour in all is the most." }
     fun answer(r: WakeReply?) { when (r) { WakeReply.Awake -> then { e.wakes.awake(id, Morning.clock()); aloud("Wonderful. Are you standing up?") }; WakeReply.Stop -> then { MorningVoice.hush(); e.wakes.skip(id, Morning.clock()) }; is WakeReply.Later -> nap(r.minutes); null -> asleep = "I did not understand that. Say it once more, or touch a button." } }
 
     val rise by animateFloatAsState(when { awake && up -> 1f; awake -> 0.84f; x.step == Step.ASKS -> 0.56f; x.step == Step.NAPS -> 0.08f; else -> 0.24f }, tween(if (Ui.still) 0 else 2_600), label = "sun")
@@ -153,19 +153,15 @@ internal fun MorningPage(e: Engine, id: String, onClose: () -> Unit, onOut: (Str
                         when (stage) {
                             0 -> {
                                 Large("I am coming", true) { then { MorningVoice.accept(e, id) } }
-                                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { Large("In 5 minutes", false, Modifier.weight(1f)) { nap(5) }; Large("Not today", false, Modifier.weight(1f)) { then { e.wakes.skip(id, Morning.clock()) } } }
+                                Naps(own, { own = true }, ::nap) { then { e.wakes.skip(id, Morning.clock()) } }
                             }
                             1 -> {
                                 if (s.wakeBySpeech && greeted) Hearing(s.wakeTongue) { said, sure -> val r = WakeWords.of(said); if (r != null || sure) answer(r) }
                                 Large("I am awake", true) { answer(WakeReply.Awake) }
-                                if (own) Mine { nap(it) }
-                                else FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(10.dp)) {
-                                    listOf(5, 10, 15).forEach { m -> Small("$m minutes") { nap(m) } }
-                                    Small("Other time") { own = true }; Small("Not today") { answer(WakeReply.Stop) }
-                                }
+                                Naps(own, { own = true }, ::nap) { answer(WakeReply.Stop) }
                                 Say("Without an answer it rings again.", Type.caption, color = LIGHT, align = TextAlign.Center)
                             }
-                            2 -> Standing { up = true; aloud("Great. Have a good day.") }
+                            2 -> Standing(::aloud) { up = true; aloud("Great. Have a good day.") }
                             else -> Risen(e, x, words?.first, onClose) { onOut(x.chat, it) }
                         }
                     }
@@ -175,9 +171,20 @@ internal fun MorningPage(e: Engine, id: String, onClose: () -> Unit, onOut: (Str
     }
 }
 
+/** Again in a while: three usual times, one's own, or not at all today. The same while it rings and after "I am coming". */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Naps(own: Boolean, onOwn: () -> Unit, onNap: (Int) -> Unit, onStop: () -> Unit) {
+    if (own) return Mine(onNap)
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(10.dp)) {
+        listOf(5, 10, 15).forEach { m -> Small("$m minutes") { onNap(m) } }
+        Small("Other time", onOwn); Small("Not today", onStop)
+    }
+}
+
 /** Awake, and still in bed? Who lies there gets a tune that climbs until they stand, for twenty seconds at most. */
 @Composable
-private fun ColumnScope.Standing(onUp: () -> Unit) {
+private fun ColumnScope.Standing(onSay: (String) -> Unit, onUp: () -> Unit) {
     val c = LocalContext.current
     var times by remember { mutableIntStateOf(0) }
     val tune = remember { Morning.loud(c) }
@@ -186,6 +193,7 @@ private fun ColumnScope.Standing(onUp: () -> Unit) {
         MorningVoice.hush(); tune.stop()
         tune.start(Bells.UP, Wakes.ROUNDS, null, c.getSystemService(android.media.AudioManager::class.java).mode != android.media.AudioManager.MODE_NORMAL)
         delay(20_000); tune.stop()
+        onSay(CHEER[(times - 1) % CHEER.size]) // said once the tune is over: both at once are understood by nobody
     }
     DisposableEffect(Unit) { onDispose { tune.stop() } }
     Say("Are you standing up?", Type.titleSmall, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, LIGHT, align = TextAlign.Center)

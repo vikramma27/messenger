@@ -14,6 +14,7 @@ object Rules {
         "REWRITE" -> "Rewrite the text so that it is clear, friendly and correct. Keep the meaning and the length. Give only the new text."
         "REPLY" -> "Write one short, natural reply that Me could send to the last message. Give only the reply."
         "EXPLAIN" -> "Explain in two or three short sentences what the message means."
+        "WAKE" -> "Write one or two short, warm sentences that are read out to somebody who is being woken. Say why it is time to get up, if that is given. Invent no reason, no name and no time. Give only the sentences."
         else -> error(task)
     } + " " + when (language) {
         "ta" -> "Write in Tamil, in Tamil script."

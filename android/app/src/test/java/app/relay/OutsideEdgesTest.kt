@@ -279,6 +279,12 @@ class OutsideEdgesTest {
         rings(there.toString()) { assertEquals("the phone only shakes", emptyList<String>(), playing()); assertTrue(shaker.isVibrating) }
         audio.ringerMode = AudioManager.RINGER_MODE_SILENT
         rings(there.toString()) { assertEquals("the phone is silent", emptyList<String>(), playing()); assertFalse(shaker.isVibrating) }
+        // A wake-up of this person was not answered a moment ago, and a call was agreed to for that: then it rings like the alarm did.
+        val wake = app.relay.core.WakeUp("w1", b.id, b.id, e.me.value!!.id, made = 1).copy(minute = 360, yes = app.relay.core.Yes.YES, here = true, state = app.relay.core.Woken.MISSED, stateAt = System.currentTimeMillis())
+        rule.work { e.tx { put(wake); put(app.relay.core.Kv("wakeMore/w1", """{"call":true}""".encodeToByteArray())) } }
+        rings(there.toString()) { rule.waitUntil(5_000) { rule.waitForIdle(); playing().size == 1 }; assertTrue(shaker.isVibrating) }
+        rule.work { e.tx { put(wake.copy(stateAt = System.currentTimeMillis() - 31 * 60_000)) } }
+        rings(there.toString()) { rule.work { delay(500) }; assertEquals("half an hour later it is silent again", emptyList<String>(), playing()) }
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
         shade.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
         rings(there.toString()) { assertEquals("do not disturb", emptyList<String>(), playing()); assertFalse(shaker.isVibrating) }

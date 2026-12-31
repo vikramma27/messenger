@@ -194,7 +194,7 @@ class Assistant(
 
     // ---- asking
 
-    enum class Task { ASK, CHATS, SUM, TRANSLATE, REWRITE, REPLY, EXPLAIN }
+    enum class Task { ASK, CHATS, SUM, TRANSLATE, REWRITE, REPLY, EXPLAIN, WAKE }
 
     private fun rules(t: Task, language: String) = Rules.of(t.name, language)
 
@@ -302,6 +302,9 @@ class Assistant(
         val rest = (asked + fits).filter { it.met >= (if (best == null) 0.3 else Recall.SURE) }.sortedWith(Recall.BEST)
         Found(best, best?.let { hits[it.line.key] }, also, (listOfNotNull(best) + rest).mapNotNull { hits[it.line.key] }.distinctBy { it.message.id }.take(20))
     }
+
+    /** Words for a wake-up in [language]; null when no model here may write in it. */
+    suspend fun wakeWords(about: String, language: String): Flow<String>? { wake(); return if (brain?.writes(language) == true) ask(Task.WAKE, about, language) else null }
 
     /** Whether a model is here that may answer in the chosen language. */
     suspend fun speaks(): Boolean { wake(); return brain?.writes(graph.engine.settings.value.aiLanguage) == true }
