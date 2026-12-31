@@ -6,6 +6,7 @@
 | Both press at the same moment | the later press by the service's clock counts, in the same millisecond the name of the phone: the same on both | `ListensTest.eitherMayPressAndTheLaterPressCounts`, `ListensTest.inTheSameMillisecondTheNameDecides` |
 | Somebody presses play right after joining | the answer to the joining does not undo it | `ListensTest.aPressRightAfterJoiningCounts` |
 | A headset is connected in the middle of a call | the app asks then whether these are headphones | `ListenAppTest.besideACallItIsHeardOnlyThroughHeadphones` |
+| Music is added while the room rests in the middle of a track | the place is kept, the new track waits in the list | `ListensTest.addingMusicKeepsThePlaceOfARestingRoom` |
 | Both open a room at the same moment | one room remains, the other person is invited to it | `ListensTest.twoRoomsOpenedAtOnceBecomeOne` |
 | A track ends | both go to the next one at the same moment without a message; after the last one it rests | `ListensTest.oneTrackFollowsTheOtherAndTheListIsTheSame` |
 | The clock of one phone is wrong | the phones measure each other; the clock of the phone does not count | `ListensTest.theOtherClockIsMeasured`, `ListensTest.twoPhonesPlayTogether` |

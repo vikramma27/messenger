@@ -129,14 +129,14 @@ class Listens internal constructor(private val e: Engine) {
     /** One phone is in one room at a time: two would be heard at once. */
     private fun Tx.leaveOthers(chat: String) = kvStarting(KEY).map { it.k.removePrefix(KEY) }.filter { it != chat }.forEach { out(it) }
 
-    /** Opens a room with this file of the chat, or takes it into the room there is, and goes to it. It does not begin by itself. */
-    suspend fun start(chat: String, guid: String, n: Int = 0) = e.tx {
+    /** Opens a room with this file of the chat, or takes it into the room there is, and goes to it. It does not begin by itself. [turn]: an idle room turns to it; otherwise it only joins the list, and the place is kept. */
+    suspend fun start(chat: String, guid: String, n: Int = 0, turn: Boolean = true) = e.tx {
         val c = pair(chat); val b = book(chat); val t = track(chat, guid, n); val at = later(b)
         leaveOthers(chat)
         if (b.open(e.now())) {
             val tracks = merged(b.tracks, listOf(t)); val now = view(chat, b)
             // What plays goes on; the new one waits in the list. Only an idle room turns to it at once.
-            val s = if (now.playing) b.state else ListenState(t.key, at = at, by = name)
+            val s = if (now.playing || !turn && b.inside) b.state else ListenState(t.key, at = at, by = name)
             val x = b.copy(tracks = tracks, state = s, inside = true, pressed = at); keep(chat, x)
             if (!b.inside) post(c, sign(chat, x, "join"))
             post(c, whole(chat, x, "state"))
