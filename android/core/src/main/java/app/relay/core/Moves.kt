@@ -56,6 +56,7 @@ internal class Moves(private val e: Engine) {
         /** Every row that names [old] names [new] instead. Rows of [new] that are in the way give way. */
         fun Tx.rename(old: String, new: String, e: Engine) = e.db.openHelper.writableDatabase.run {
             fun swap(sql: String) = execSQL(sql, arrayOf<Any>(new, old))
+            with(e.threads) { moved(old, new) }
             execSQL("DELETE FROM Contact WHERE id=?", arrayOf<Any>(new))
             swap("UPDATE Contact SET id=? WHERE id=?")
             execSQL("DELETE FROM Chat WHERE id=?", arrayOf<Any>(new))

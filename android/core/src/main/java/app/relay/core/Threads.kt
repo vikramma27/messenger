@@ -132,7 +132,7 @@ class Threads internal constructor(private val e: Engine) {
     fun booksFlow(chat: String? = null): Flow<List<ThreadBook>> = e.dao.kvStartingFlow(if (chat == null) KEY else "$KEY$chat/").map { l -> l.mapNotNull { it.v.read<ThreadBook>() }.sortedByDescending { it.made } }.distinctUntilChanged()
     suspend fun of(chat: String, id: String): ThreadBook? = e.tx { book(chat, id) }
     /** Parts whose photo or voice has not left this phone yet. */
-    fun leavingFlow(chat: String, id: String): Flow<Set<Int>> = kotlinx.coroutines.flow.combine(e.dao.outboxFlow(), bookFlow(chat, id)) { _, b -> b }.map { b -> e.tx { b?.knots.orEmpty().filter { it.value.by == e.need().id && !b!!.draft && stillWaits(it.value.part) > 0 }.keys } }.distinctUntilChanged()
+    fun leavingFlow(chat: String, id: String): Flow<Set<Int>> = kotlinx.coroutines.flow.combine(e.dao.outboxFlow(), bookFlow(chat, id)) { _, b -> b }.map { b -> e.tx { b?.knots.orEmpty().filter { it.value.by == e.need().id && !b!!.draft && unsent(it.value.part) > 0 }.keys } }.distinctUntilChanged()
 
     // ---- making one
 
@@ -161,7 +161,7 @@ class Threads internal constructor(private val e: Engine) {
     }
 
     /** Takes away what was being made and never sent. */
-    suspend fun discard(chat: String, id: String) = e.tx { book(chat, id)?.takeIf { it.draft }?.let { wipe(it) } }
+    suspend fun discard(chat: String, id: String) = e.tx { book(chat, id)?.takeIf { it.draft }?.let { wipe(it, true) } }
 
     /**
      * Ties something into knot [n], or something else instead, as long as its day has not come. [file]: a new photo or voice; without one the
@@ -211,10 +211,10 @@ class Threads internal constructor(private val e: Engine) {
             val alone = c.kind == ChatKind.SELF && devices(e.need().id).isEmpty() // a file for nobody else goes nowhere
             with(e.chats) { say(c, body, k.part, ready = f == null || alone) }
         } else {
-            if (stillWaits(k.part) > 0) return false
+            if (unsent(k.part) > 0) return false
             if (f != null) update(f.copy(blob = "")) // what the service had is for those who have it already
             val own = to.singleOrNull() == e.need().id // the other phones of this person find it by its chat
-            with(e) { post(body, if (own) emptyList() else to, k.part, c.group(), if (own) b.chat else null, ready = f == null, wire = generateSequence(k.part) { "$it~" }.first { sent(it) == null }) }
+            with(e) { post(body, if (own) emptyList() else to, k.part, c.group(), if (own) b.chat else null, ready = f == null, wire = newId()) }
         }
         if (f != null) after { e.media.resume() }
         return true
@@ -233,7 +233,7 @@ class Threads internal constructor(private val e: Engine) {
             val own = b.knots.filterValues { it.by == me }; if (own.isEmpty() && b.maker != me) continue
             val c = reach(b.chat) ?: continue; var x = b
             if (own.values.any { now - it.sent in 0..120_000 }) went = true
-            val due = own.filter { (n, k) -> k.sent == 0L && b.times[n] <= now && stillWaits(k.part) == 0 }
+            val due = own.filter { (n, k) -> k.sent == 0L && b.times[n] <= now && unsent(k.part) == 0 }
             if (due.isNotEmpty()) {
                 x = x.copy(knots = x.knots + due.mapValues { it.value.copy(sent = now) })
                 if (c.kind != ChatKind.SELF) { with(e.chats) { say(c, ThreadKey(b.id, due.map { (n, k) -> KnotKey(n, k.part, k.key) })) }; went = true }
@@ -242,7 +242,7 @@ class Threads internal constructor(private val e: Engine) {
                 val all = members(b.chat); val new = all.filter { it != me && it !in b.told }
                 if (new.isNotEmpty()) {
                     // While a photo is still on its way they wait for the next turn, which comes when it has gone.
-                    if (own.values.none { stillWaits(it.part) > 0 }) {
+                    if (own.values.none { unsent(it.part) > 0 }) {
                         if (b.maker == me) with(e) { post(state(b), new, group = b.chat) }
                         own.keys.sorted().forEach { give(c, x, it, new) }; x = x.copy(told = all); went = true
                     }
@@ -422,26 +422,34 @@ class Threads internal constructor(private val e: Engine) {
 
     // ---- with the message that shows it
 
-    private fun Tx.dropPart(k: Knot) {
-        val part = k.part; val mine = k.by == e.me.value?.id // then nobody needs its file any more
+    /** [all]: nobody needs its file any more, not only this phone. */
+    private fun Tx.dropPart(k: Knot, all: Boolean = true) {
+        val part = k.part; val mine = all && k.by == e.me.value?.id
         files(part).forEach { f -> after { e.files.drop(f.path) }; if (f.blob.isNotEmpty()) with(e.media) { letGo(f.blob, mine) } }
         dropFiles(part); dropOutboxOf(part); dropSent(part)
     }
     private fun Tx.loosen(b: ThreadBook, n: Int) { b.knots[n]?.let { dropPart(it) }; dropKv(KNOT + spot(b.chat, b.id, n)); dropKvStarting(SAID + spot(b.chat, b.id, n) + "/"); keep(b.copy(knots = b.knots - n)) }
     /** It was stopped: what is still shut goes. */
     private fun Tx.prune(b: ThreadBook) { var x = b; b.knots.keys.filter { b.times[it] >= b.stopped }.forEach { loosen(x, it); x = x.copy(knots = x.knots - it) }; keep(x) }
-    private fun Tx.wipe(b: ThreadBook) { b.knots.values.forEach { dropPart(it) }; dropKv("$KEY${b.chat}/${b.id}"); for (k in listOf(KNOT, SAID, EARLY)) dropKvStarting("$k${b.chat}/${b.id}/") }
-    /** Its maker takes it off their own phone: the days to come could never open for the others. So they hear that it ends. */
-    private fun Tx.over(b: ThreadBook) { val now = e.now(); if (!b.draft && b.maker == e.me.value?.id && b.stopped == 0L && now < b.times.last()) reach(b.chat)?.takeIf { it.kind != ChatKind.SELF }?.let { c -> with(e.chats) { say(c, state(b.copy(stopped = now, at = maxOf(now, b.at + 1)))) } } }
+    private fun Tx.wipe(b: ThreadBook, all: Boolean = false) { b.knots.values.forEach { dropPart(it, all) }; dropKv("$KEY${b.chat}/${b.id}"); for (k in listOf(KNOT, SAID, EARLY)) dropKvStarting("$k${b.chat}/${b.id}/") }
+    /** Somebody takes it off their own phone: the days to come could never open for the others. So they hear that it ends, or that the knots of this person are empty again. */
+    private fun Tx.over(b: ThreadBook) {
+        val now = e.now(); val me = e.me.value?.id ?: return; if (b.draft || b.stopped > 0 || now >= b.times.last()) return; val c = reach(b.chat)?.takeIf { it.kind != ChatKind.SELF } ?: return
+        if (b.maker == me) with(e.chats) { say(c, state(b.copy(stopped = now, at = maxOf(now, b.at + 1)))) }
+        else b.knots.filter { (n, k) -> k.by == me && now < b.times[n] }.forEach { (n, k) -> with(e.chats) { say(c, ThreadPart(b.id, n, maxOf(now, k.at), k.since, gone = true)) } }
+    }
 
     /** The message goes, and with it what belongs to it. [all]: for everybody, who hear it in another way. */
     internal fun Tx.drop(m: Message?, all: Boolean) {
         val id = m?.thread() ?: return
-        book(m.chat, id)?.let { if (!all) over(it); wipe(it) }; dropKv(ASKED + id); put(Kv(GONE + id, ByteArray(0))); planned()
+        book(m.chat, id)?.let { if (!all) over(it); wipe(it, all) }; dropKv(ASKED + id); put(Kv(GONE + id, ByteArray(0))); planned()
     }
     /** Somebody deleted the message for everybody, and it never was on this phone. */
-    internal fun Tx.deleted(chat: String, from: String, id: String) { val b = book(chat, id) ?: return; if (b.maker == from || member(chat, from)?.admin == true) { wipe(b); put(Kv(GONE + id, ByteArray(0))); planned() } }
+    internal fun Tx.deleted(chat: String, from: String, id: String) { val b = book(chat, id) ?: return; if (b.maker == from || member(chat, from)?.admin == true) { wipe(b, true); put(Kv(GONE + id, ByteArray(0))); planned() } }
     internal fun Tx.leave(chat: String) { kvStarting("$KEY$chat/").mapNotNull { it.v.read<ThreadBook>() }.forEach { over(it); wipe(it) }; for (k in listOf(KEY, KNOT, SAID, EARLY)) dropKvStarting("$k$chat/") }
+
+    /** Somebody goes on with a new account. */
+    internal fun Tx.moved(old: String, new: String) { for (p in listOf(KEY, KNOT, SAID, EARLY)) kvStarting(p).forEach { x -> val v = x.v.decodeToString(); if (old in x.k || old in v) { dropKv(x.k); put(Kv(x.k.replace(old, new), v.replace(old, new).encodeToByteArray())) } } }
 
     companion object {
         const val KEY = "thread/"; const val KNOT = "threadKnot/"; const val SAID = "threadSaid/"; const val GONE = "threadGone/"; internal const val EARLY = "threadEarly/"; private const val ASKED = "threadAsked/"
