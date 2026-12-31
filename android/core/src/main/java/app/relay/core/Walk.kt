@@ -229,7 +229,8 @@ object Walk {
         // The chip hands over what it has collected a moment after it was asked. The number before was then older than its look: what is too much since
         // the look is measured from when that number was true, by the counter's own word or, without it, since the number stood still.
         val late = if (!same || steps <= most((new.up - old.up) / 1000.0)) old.up else minOf(if (old.last in 1..old.up) maxOf(old.last, new.up - SOON) else old.up, maxOf(old.since, new.up - QUARTER), old.up)
-        val span = if (same) new.up - late else new.up
+        // Two looks within the same thousandth of a second: the steps are real, and the older look will not be asked again.
+        val span = if (same) maxOf(new.up - late, if (steps > 0) 1L else 0L) else new.up
         val zone = if (same) old.zone else new.zone
         if (span !in 1..FAR || steps < 0 || steps > most(span / 1000.0)) return emptyList()
         // Since the last step nobody has walked.
