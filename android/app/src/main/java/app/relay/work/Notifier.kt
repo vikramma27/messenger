@@ -567,10 +567,14 @@ class Notifier(private val graph: Graph) {
         if (talkOf(e, it.tag)?.list.isNullOrEmpty() && !answered.containsKey(it.tag)) { drop(it.tag); summary(without = it.tag) }
     }
 
+    /** For the tests: the moment between a note being made up and Android having it. */
+    @Volatile internal var before: (suspend (String) -> Unit)? = null
+
     /** [quiet]: nothing new is said. [once]: something is, but the note that is up has rung a moment ago; if it is gone, it rings. */
     private suspend fun post(e: Engine, t: Talk, quiet: Boolean = false, answers: List<String> = emptyList(), once: Boolean = false): Boolean {
         suspend fun go() = try {
             val n = withContext(Dispatchers.IO) { talk(e, t, quiet, answers, once) }
+            before?.invoke(t.chat.id)
             manager.notify(t.chat.id, MESSAGE, n); given[t.chat.id] = clock(); drop("r-${t.chat.id}"); summary(with = t.chat.id to n); true
         } catch (_: SecurityException) { false }
         if (go()) return true

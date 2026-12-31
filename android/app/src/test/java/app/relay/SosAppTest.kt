@@ -174,6 +174,10 @@ class SosAppTest {
         rule.work { e.chats.change(b.id) { it.copy(locked = true) } }; theirs(); rule.holds("heard without a name") { title(Sos.tag(b.id)) == "SOS from Your contact" }; note(Sos.tag(b.id))!!.extras.let { x -> assertTrue("Host" !in "${x.getCharSequence(Notification.EXTRA_TITLE)} ${x.getCharSequence(Notification.EXTRA_TEXT)}") }
     }
 
+    @Test fun hiddenWhileTheSosStandsItStaysWithoutTheName() {
+        theirs(); rule.holds("heard") { title(Sos.tag(b.id)) == "SOS from Host" }; rule.work { e.chats.change(b.id) { it.copy(locked = true) } }; rule.holds("it stays, nameless") { title(Sos.tag(b.id)) == "SOS from Your contact" }
+    }
+
     @Test fun safeTakesTheNoteAway() {
         theirs(); rule.holds("heard") { title(Sos.tag(b.id)) == "SOS from Host" }; rule.work { b.e.sos.safe(Sos.SAFE) }; rule.holds("safe") { title(Sos.tag(b.id)) == "Host is safe" }; assertEquals(Notifier.QUIET, note(Sos.tag(b.id))!!.channelId)
     }

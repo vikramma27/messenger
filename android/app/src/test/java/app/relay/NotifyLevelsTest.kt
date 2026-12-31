@@ -28,6 +28,8 @@ import app.relay.core.Phone
 import app.relay.core.Preview
 import app.relay.core.Relay
 import app.relay.core.Reminder
+import app.relay.core.WakeUp
+import app.relay.core.Woken
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
@@ -187,6 +189,35 @@ class NotifyLevelsTest {
 
             rule.work { e.chats.read(b.id) }
         }
+    }
+
+    /** Every note that names the person stands there already, and then the chat is hidden: each stays or goes, but none keeps the name or the words. */
+    @Test fun hiddenWhileTheNotesStand() {
+        val minute = 60_000L
+        rule.work { app.graph.code.set("2580"); e.save { it.copy(preview = Preview.ALL) }; e.tx {
+            put(WakeUp("wake-1", b.id, e.me.value!!.id, b.id, start = e.now(), at = e.now(), made = e.now(), state = Woken.AWAKE, stateAt = e.now()))
+            put(Later(guid = "later-1", chat = b.id, at = e.now(), body = "Door code 47", failed = "blocked"))
+            put(Reminder(text = "Door code 47", at = e.now() - minute, chat = b.id))
+        } }
+        android.cancelAll()
+        for (x in listOf(Event.Support(b.id, true), Event.Here(b.id), Event.Listen(b.id, "asked"), Event.Woke("wake-1"), Event.Stuck(rule.work { e.tx { later("later-1")!! } }))) e.events.tryEmit(x)
+        rule.work { Timers.remind(app, e); b.e.chats.send(app.phone.id, "Door code 47") }
+        for (tag in listOf("n-support-${b.id}", "n-here-${b.id}", "n-listen-${b.id}", "w-wake-1", "l-later-1", b.id)) waitFor("$tag stands") { shown(tag) != null }
+        waitFor("the reminder stands") { tagged("m-") != null }
+        fun open() = android.activeNotifications.filter { x -> x.notification.text().let { "Host" in it || "Door code" in it } }.map { it.tag }
+        assertTrue("before, they say who and what: ${open()}", open().size >= 6)
+        rule.work { e.chats.change(b.id) { it.copy(locked = true) } }
+        waitFor("no note keeps the name or the words") { open().isEmpty() }
+        assertNotNull("a call for support is not lost", shown("n-support-${b.id}")); assertNotNull("nor the reminder", tagged("m-"))
+        assertEquals("open:home", shadowOf(shown("n-support-${b.id}")!!.contentIntent).savedIntent.data.toString())
+    }
+
+    /** The message comes in the very moment the chat is hidden: whichever was first, the name does not stay. */
+    @Test fun hiddenInTheMomentAMessageComes() {
+        rule.work { app.graph.code.set("2580"); e.save { it.copy(preview = Preview.ALL) } }
+        app.graph.notifier.before = { chat -> if (chat == b.id) { app.graph.notifier.before = null; e.chats.change(b.id) { it.copy(locked = true) }; delay(1_500) } } // hidden after the note was made up and before Android has it
+        rule.work { b.e.chats.send(app.phone.id, "Door code 47") }
+        waitFor("the note stands without the name") { shown(b.id)?.text()?.let { "Host" !in it && "Door code" !in it } == true }
     }
 
     /** This person writes [words], and the other one touches [sign] under it. Gives back which message it is. */
