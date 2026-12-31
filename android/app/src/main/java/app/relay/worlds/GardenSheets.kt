@@ -176,7 +176,9 @@ private fun Band(g: Garden, name: String, col: Int, color: Color, most: Int, gif
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp)) { Say(name, Type.label, Modifier.weight(1f)); Say("$first → $now, most $top", Type.label, color = Ui.c.text2) }
     Canvas(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp).height(64.dp).clip(Shape.xs).semantics { contentDescription = "$name: $first at the beginning, $now now, at most $top" }) {
         val days = ((rows - 1) * g.stride).coerceAtLeast(1); val high = maxOf(top, 1).toFloat().coerceAtMost(most.toFloat()); winters(days, winter); weave(rows, color) { g.was(it, col) / high }
-        if (gift != null && gift.past.size >= 6) { val n = gift.past.size / 3; fun at(i: Int) = Offset(size.width * (gift.day * i / (n - 1f)) / days, size.height / 2 * (1 - ((gift.past[i * 3 + col].toInt() and 255) / high).coerceAtMost(1f))); for (i in 0 until n - 1) { val a = at(i); val b = at(i + 1); if (a.x < size.width) drawLine(other, a, a + (b - a) * .6f, 1.8.dp.toPx(), StrokeCap.Round) } }
+        if (gift != null && gift.past.size >= 6) { val n = gift.past.size / 3
+            fun at(i: Int) = Offset(size.width * (gift.day * i / (n - 1f)) / days, size.height / 2 * (1 - ((gift.past[i * 3 + col].toInt() and 255) / high).coerceAtMost(1f)))
+            for (i in 0 until n - 1) { val a = at(i); val b = at(i + 1); if (a.x < size.width) drawLine(other, a, a + (b - a) * .6f, 1.8.dp.toPx(), StrokeCap.Round) } }
     }
 }
 
@@ -196,7 +198,8 @@ private fun Changes(g: Garden, kind: Int) {
     val a = rows.first(); val b = rows.last()
     Canvas(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).height(110.dp).semantics { contentDescription = names.indices.joinToString(". ") { "${names[it]} from ${times(g.was(a, from + it) / 100f)} to ${times(g.was(b, from + it) / 100f)}" } }) {
         val lo = rows.minOf { r -> (0..2).minOf { g.was(r, from + it) } } - 5; val hi = rows.maxOf { r -> (0..2).maxOf { g.was(r, from + it) } } + 5; val strip = 14.dp.toPx(); val high = size.height - strip - 6.dp.toPx(); val whole = (g.rows - 1).coerceAtLeast(1)
-        fun x(r: Int) = size.width * r / whole; fun y(v: Int) = high * (1 - (v - lo) / (hi - lo).toFloat())
+        fun x(r: Int) = size.width * r / whole
+        fun y(v: Int) = high * (1 - (v - lo) / (hi - lo).toFloat())
         if (100 in lo..hi) drawLine(grid, Offset(0f, y(100)), Offset(size.width, y(100)), 1.dp.toPx())
         for (t in 0..2) if (rows.size == 1) drawCircle(inks[t], 3.dp.toPx(), Offset(x(a) + 4.dp.toPx(), y(g.was(a, from + t)))) else for (i in 1 until rows.size) drawLine(inks[t], Offset(x(rows[i - 1]), y(g.was(rows[i - 1], from + t))), Offset(x(rows[i]), y(g.was(rows[i], from + t))), 2.4.dp.toPx(), StrokeCap.Round)
         val wide = maxOf(size.width / whole, 1f) + 1f; for (r in rows) drawRect(Color(GardenInk.coat(g.was(r, from + 3) / 255f)), Offset(x(r), size.height - strip), Size(wide, strip))

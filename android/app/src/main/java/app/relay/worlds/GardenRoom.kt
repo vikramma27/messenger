@@ -216,7 +216,8 @@ private fun Inside(l: GardenLive, part: GardenPart, onPart: (GardenPart) -> Unit
         Chosen(l, Modifier.align(Alignment.BottomCenter).padding(12.dp), { l.view.chosen = 0; l.own = false; if (still || !runs) l.view.zoom = 1f; onChosen(0); l.told(); l.redraw() }) { onPart(GardenPart.LIFE) }
     } }
     BoxWithConstraints(Modifier.fillMaxSize().background(Ui.c.bg)) {
-        if (maxWidth > maxHeight && maxHeight < 560.dp) Row(Modifier.fillMaxSize()) { glass(Modifier.weight(1f).fillMaxHeight()); Column(Modifier.width(if (maxWidth > 700.dp) 320.dp else 260.dp).fillMaxHeight().verticalScroll(rememberScrollState())) { bar(); panel(Modifier) } }
+        val side = if (maxWidth > 700.dp) 320.dp else 260.dp
+        if (maxWidth > maxHeight && maxHeight < 560.dp) Row(Modifier.fillMaxSize()) { glass(Modifier.weight(1f).fillMaxHeight()); Column(Modifier.width(side).fillMaxHeight().verticalScroll(rememberScrollState())) { bar(); panel(Modifier) } }
         else Column(Modifier.fillMaxSize()) { bar(); glass(Modifier.weight(1f).fillMaxWidth()); panel(Modifier.navigationBarsPadding()) }
     }
 }

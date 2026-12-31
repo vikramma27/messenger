@@ -164,5 +164,5 @@ class GardenTest {
         } finally { p.close(); n.close() }
     }
 
-    private companion object { val PINNED = listOf(0, 0, 0, 0) }
+    private companion object { val PINNED = listOf(-1700105870, -561470481, 482466099, -702556745) }
 }
