@@ -42,6 +42,8 @@ data class Text(
     val walk: WalkCard? = null,
     /** It belongs to one thing of a shared list, see [Memory]. */
     val memory: Memory? = null,
+    /** It is a question to guess, or begins a word chain, see [Plays]. */
+    val play: Play? = null,
 ) : Content
 
 /** What a message with files too large for the service really says. An older app leaves this out, and shows the plain words beside it. */
@@ -335,7 +337,10 @@ fun packetOf(bytes: ByteArray): Packet? {
 /** Large files stand apart on the way, so that an older app shows words that say what to do instead of a file it can never get. */
 private fun Packet.outward(): Packet = when (val b = body) {
     is Past -> copy(body = b.copy(packet = b.packet.outward()))
-    is Text -> {
+    is Text -> if (b.play != null) { // words for an older app; of a photo that waits for the guess only the place where it lies, never its key
+        val p = b.files.firstOrNull()?.copy(key = "", thumb = "", name = "")
+        copy(body = b.copy(text = b.play.plain, files = emptyList(), play = b.play.copy(ask = b.play.ask?.let { it.copy(photo = p ?: it.photo) })))
+    } else {
         val (far, near) = b.files.partition { Straight.marked(it.blob) }
         if (far.isEmpty()) this else copy(body = b.copy(text = plainly(far, b.text), files = near, mentions = emptyList(), link = null, far = Far(b.text, far, b.mentions, b.link)))
     }

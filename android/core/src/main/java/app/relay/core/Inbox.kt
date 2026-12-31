@@ -132,6 +132,7 @@ internal class Inbox(private val e: Engine) {
                 if (b.state == Bond.FRIEND && c.bond != Bond.FRIEND) with(e.chats) { ensure(b.person.id) } // a new name for somebody brings no deleted chat back
             }
             is ProfileCard -> with(e) { saveMe(need().copy(name = b.name, handle = b.handle, about = b.about, avatar = b.avatar, mark = b.mark?.let(Mark::checked) ?: need().mark)); after { media.fetchAvatar(null, b.avatar) } }
+            is GuessKey -> with(e.plays) { key(b) }
             is Heard -> b.ids.take(50).forEach { id -> message(id)?.takeIf { !it.mine && !it.deleted }?.let { with(e.chats) { heardBy(id, m.id, d.ts) } } }
             is Resend -> resend(d, b)
             is Want -> with(e.finder) { wanted(m.id, d.fromDevice, null, null, b) }
@@ -156,7 +157,7 @@ internal class Inbox(private val e: Engine) {
         // and none that something else here has already: a changed app could otherwise reach the stickers or another message's photos.
         if (!mine && (!OWN_FORM.matches(p.id) || p.body.new && (story(p.id) != null || later(p.id) != null))) return
         fun insert(kind: Int, body: String, extra: String = "", reply: String = "", timer: Int = 0, forwarded: Int = 0, mention: Boolean = false): Boolean {
-            if (p.group == null) with(e.chats) { again(chat, timer.takeIf { kind == MessageKind.TEXT && Memory.MARK !in extra }) } // what is kept for a list never disappears, and says nothing about the chat
+            if (p.group == null) with(e.chats) { again(chat, timer.takeIf { kind == MessageKind.TEXT && Memory.MARK !in extra && Play.MARK !in extra }) } // what is kept for a list never disappears, and says nothing about the chat
             val here = e.shows(chat)
             // Written on this person's other phone while the news that only admins write was on its way: nobody shows it, so it is not called sent here either.
             val aside = mine && p.group != null && p.body.new && chat(chat)?.let { with(e.chats) { silenced(it, from, ts) } } == true
@@ -194,15 +195,16 @@ internal class Inbox(private val e: Engine) {
                 val link = b.link?.safeIn(b.text)
                 // The numbers of a walk belong to its one picture; without it, or with impossible ones, there are none.
                 val walk = b.walk?.takeIf { b.files.singleOrNull()?.let { f -> f.kind == FileKind.IMAGE && !f.once } == true }?.safe(e.now())
-                val extra = Extra(b.mentions, link, walk, b.memory?.safe(e.now())).let { if (it.bare) "" else json.encodeToString(Extra.serializer(), it) }
-                if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { q -> if (q.thumb.isNotEmpty() && files(q.id).any { it.once }) q.copy(thumb = "") else q }.text(), b.timer, b.forwarded, mention)) {
-                    b.files.take(MAX_FILES).forEach { f ->
+                val play = if (p.group == null && chat != m.id) b.play?.safe() else null
+                val extra = Extra(b.mentions, link, walk, b.memory?.safe(e.now()), play).let { if (it.bare) "" else json.encodeToString(Extra.serializer(), it) }
+                if (insert(MessageKind.TEXT, play?.words ?: b.text, extra, b.reply?.let { q -> if (q.thumb.isNotEmpty() && files(q.id).any { it.once }) q.copy(thumb = "") else q }.text(), b.timer, b.forwarded, mention)) {
+                    if (play != null) with(e.plays) { filed(chat, p.id, mine, play, ts) } else b.files.take(MAX_FILES).forEach { f ->
                         val id = add(f.row(p.id).let { if (Straight.marked(it.blob)) it.copy(blob = Straight.mark(from, device)) else it })
                         if (mine && f.once) with(e.media) { letGo(f.blob) } else after { e.media.offer(id) } // what one sent to be seen once is not seen on one's other phones
                     }
                 }
             }
-            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT && (it.chat == e.need().id || ts - it.at <= Chats.EDIT_TIME + 60_000) && it.edited != ts }?.let { x -> // the time of sending counts, not of arriving
+            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT && it.play() == null && (it.chat == e.need().id || ts - it.at <= Chats.EDIT_TIME + 60_000) && it.edited != ts }?.let { x -> // the time of sending counts, not of arriving
                 add(OldText(message = x.guid, body = x.body, at = maxOf(x.edited, x.at)))
                 val old = if (x.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), x.extra)
                 update(x.copy(body = b.text, edited = ts, extra = old.edited(b.text, b.mentions)))
@@ -304,6 +306,8 @@ internal class Inbox(private val e: Engine) {
             is WakeState -> with(e.wakes) { if (p.group == null && wake(b.id) == null && !b.gone && (from == e.need().id || contact(from)?.bond == Bond.FRIEND)) with(e.chats) { again(chat) }; if (came(chat, from, b)) insert(MessageKind.WAKE, b.text.take(Wakes.TEXT), b.id) }
             is WakeMark -> with(e.wakes) { mark(chat, from, b) }
             is NearSign -> if (p.group == null) with(e.nears) { came(chat, mine, b) }
+            is GuessMove -> if (p.group == null) with(e.plays) { came(chat, mine, b) }
+            is ChainMove -> if (p.group == null) with(e.plays) { came(chat, mine, b) }
             is SharedAsk -> with(e.together) { asked(chat, from) }
             is ListEntry -> if (list(b.list)?.chat == chat) {
                 val old = item(b.item)
@@ -491,8 +495,8 @@ internal class Inbox(private val e: Engine) {
 }
 
 /** What a text message carries besides the text. */
-@kotlinx.serialization.Serializable data class Extra(val mentions: List<Mention> = emptyList(), val link: LinkCard? = null, val walk: WalkCard? = null, val memory: Memory? = null) {
-    val bare get() = mentions.isEmpty() && link == null && walk == null && memory == null
+@kotlinx.serialization.Serializable data class Extra(val mentions: List<Mention> = emptyList(), val link: LinkCard? = null, val walk: WalkCard? = null, val memory: Memory? = null, val play: Play? = null) {
+    val bare get() = mentions.isEmpty() && link == null && walk == null && memory == null && play == null
 }
 
 /** A line the app itself writes into a chat. Screens turn [what] into words. */
@@ -528,4 +532,4 @@ internal val Content.new get() = this is Text || this is Place || this is Person
     this is ListState || this is WakeState || this is Typing
 /** It only changes something that is there already: where that is gone, nothing begins with it. */
 internal val Content.touches get() = this is EditText || this is Delete || this is OnceOpened || this is Heard || this is Pin || this is React || this is Receipts || this is Typing ||
-    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is WakeMark || this is NearSign || this is ListEntry || this is NoteState || this is SharedAsk
+    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is WakeMark || this is NearSign || this is GuessMove || this is ChainMove || this is ListEntry || this is NoteState || this is SharedAsk

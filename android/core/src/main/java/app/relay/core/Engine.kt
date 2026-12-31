@@ -180,6 +180,7 @@ class Engine(
     val together = Together(this)
     val wakes = Wakes(this)
     val nears = Nears(this)
+    val plays = Plays(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)

@@ -1,6 +1,6 @@
 """Makes the words of Hushword. The same input gives the same words: nothing here is left to chance, and no program guesses what a word means.
 
-    python scripts/words/make.py            writes cloud/src/games/wordlist.ts, scripts/words/stock.txt and the table in docs/WORDS.md
+    python scripts/words/make.py            writes cloud/src/games/wordlist.ts, the list of the app, scripts/words/stock.txt and the table in docs/WORDS.md
     python scripts/words/make.py --check    only says whether they are what this file would write (run in every build)
     python scripts/words/make.py --list F   also writes the words into F, as plain text to read
 
@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 LIST = ROOT / "cloud/src/games/wordlist.ts"
 DOC = ROOT / "docs/WORDS.md"
+APP = ROOT / "android/app/src/main/assets/words.txt"  # what the app itself knows, for the word chain
 FAMILY = 6  # so many words at most may differ in the same one letter (bake, cake, lake ...): with more of them a game is luck
 
 
@@ -116,7 +117,7 @@ def digits(n):
     return d[n // 36] + d[n % 36]
 
 
-def typescript(rows, read, state, stock):
+def allowed(rows, read, state, stock):
     sounds = {}
     for w in stock:
         sounds.setdefault(rows[w]["rhyme"] if w in rows else "", []).append(w)
@@ -126,6 +127,11 @@ def typescript(rows, read, state, stock):
         if w in read["guess"]:
             return w not in state
         return w not in state and w not in never and not any(b in never and b not in read["guess"] for b in stems(w, rows))
+    return never, guess, signs
+
+
+def typescript(rows, read, state, stock):
+    never, guess, signs = allowed(rows, read, state, stock)
     out = ["// The words of Hushword, made by scripts/words/make.py: do not change them here. docs/WORDS.md tells how, and from which free lists.",
            "// For each length: [words] by their number, without a gap; [state] of each: o open, w waiting, - struck; [ease] 0 (everybody says it) to 9;",
            "// [rhyme] two signs each, the same for words that rhyme; [more] what may be guessed besides.",
@@ -140,6 +146,13 @@ def typescript(rows, read, state, stock):
                 f'    rhyme: "{"".join(signs.get(rows[w]["rhyme"] if w in rows else "", "--") for w in words)}",',
                 f'    more: "{"".join(more + [w for w in words if w not in state])}",', "  },"]
     return "\n".join(out + ["};", ""])
+
+
+def plain(rows, read, state, stock):
+    """For the app: every word that may be written, a line each. A star: known to everybody, so it may be a hint."""
+    never, guess, _ = allowed(rows, read, state, stock)
+    words = set(state) | {w for w in rows if 4 <= len(w) <= 6 and guess(w)} | {w for w in read["guess"] if 4 <= len(w) <= 6}
+    return "\n".join(w + ("*" if state.get(w) == "open" else "") for w in sorted(words - (never - read["guess"]))) + "\n"
 
 
 def told(table, state):
@@ -158,7 +171,7 @@ def everything():
     stock = order(state)
     text = DOC.read_text(encoding="utf-8") if DOC.exists() else "<!-- table -->\n<!-- end of table -->\n"
     doc = re.sub(r"(<!-- table -->\n).*?(<!-- end of table -->)", lambda m: m[1] + told(table, state) + "\n" + m[2], text, flags=re.S)
-    return {LIST: typescript(rows, read, state, stock), HERE / "stock.txt": "\n".join(stock) + "\n", DOC: doc}, state, though, rows
+    return {LIST: typescript(rows, read, state, stock), APP: plain(rows, read, state, stock), HERE / "stock.txt": "\n".join(stock) + "\n", DOC: doc}, state, though, rows
 
 
 def main():

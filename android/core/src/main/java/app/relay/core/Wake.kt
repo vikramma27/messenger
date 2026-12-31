@@ -15,7 +15,8 @@ object Wake {
     private val IN_CALL = setOf("offer", "answer", "ice", "state", "live", "small", "table", "muted", "camera")
 
     fun of(body: Content): Int = when (body) {
-        is Receipts, is Heard, is Typing, is Presence, is StorySeen, is PlaceMove, is ProfileCard, is SyncContact, is Have, is Resend -> NEVER
+        is Receipts, is Heard, is Typing, is Presence, is StorySeen, is PlaceMove, is ProfileCard, is SyncContact, is Have, is Resend, is GuessKey -> NEVER
+        is ChainMove -> if (body.what == Plays.ADD || body.what == Plays.ALL) YES else NEVER
         is CallSignal -> if (body.what in IN_CALL) NEVER else URGENT
         is Hand -> if (body.what == Straight.ASK || body.what == Straight.HERE) YES else NEVER // both start a transfer, which shows itself
         is Past -> of(body.packet.body)
