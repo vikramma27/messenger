@@ -122,13 +122,13 @@ internal fun ChainPiece(m: Message, s: ChainStart, name: String, quiet: Color, t
 // ---- the page of one chain
 
 @Composable
-private fun nameOf(chat: String): String { val a = LocalActs.current; val all by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList()); return all.find { it.chat.id == chat }?.shown ?: "Your contact" }
+private fun threadName(chat: String): String { val a = LocalActs.current; val all by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList()); return all.find { it.chat.id == chat }?.shown ?: "Your contact" }
 @Composable
 private fun rememberBook(): WordBook? { val c = LocalContext.current; val b by produceState<WordBook?>(null) { value = WordBook.of(c) }; return b }
 
 @Composable
 fun ChainPage(chat: String, id: String) {
-    val a = LocalActs.current; val nav = LocalNav.current; val name = nameOf(chat); val book = rememberBook()
+    val a = LocalActs.current; val nav = LocalNav.current; val name = threadName(chat); val book = rememberBook()
     val b by remember(id) { a.engine.plays.chainFlow(chat, id) }.collectAsStateWithLifecycle(null); val x = b; val t = remember(x) { x?.read() }
     val at = rememberScrollState(); var ends by remember { mutableStateOf(false) }; val newest = remember { BringIntoViewRequester() }
     LaunchedEffect(id) { a.engine.plays.chainAgain(chat, id) }
@@ -208,7 +208,7 @@ private fun Finished(t: Chain) {
 
 @Composable
 fun NewChainPage(chat: String) {
-    val a = LocalActs.current; val nav = LocalNav.current; val name = nameOf(chat); val book = rememberBook()
+    val a = LocalActs.current; val nav = LocalNav.current; val name = threadName(chat); val book = rememberBook()
     var free by rememberSaveable { mutableStateOf(false) }; var text by rememberSaveable { mutableStateOf("") }; var wrong by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
     val old by remember(chat) { a.engine.plays.chainsFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     fun begin() {
