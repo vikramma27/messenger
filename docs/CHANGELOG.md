@@ -6,6 +6,8 @@ The lock of the assistant asks again by itself after its question was put away o
 
 Calls over the locked screen: Android switches them off for everything that is installed by hand. An update from inside the app now hands on what was allowed, and the note says why it happened.
 
+A small garden, under Play, then Worlds: plants, grazers and hunters live there by themselves, with day and night, seasons, rain and wind. What they are born with changes a little from parent to child. You can reach in with your finger, follow and name an animal, read the diary, and send a garden to a chat: whoever grows it begins with the same. Nothing runs while it is closed.
+
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.
 
 ## 1.9.2, 31 December 2026

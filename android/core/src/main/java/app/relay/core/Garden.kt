@@ -254,10 +254,10 @@ class Garden private constructor(val start: Int, val number: Int, begin: Boolean
                 if (b > 0 && food[i] < belly(i, k)) { pm[p] -= b; food[i] = minOf(belly(i, k), food[i] + b * .62f * (.6f + .4f * grown)) } else { aim[i] = -1; doing[i] = WANDERS }
             }
         }
-        if (v > 0) go(i, v)
+        if (v > 0) walk(i, v)
     }
 
-    private fun go(i: Int, v: Float) {
+    private fun walk(i: Int, v: Float) {
         val a = x[i] + dx[i] * v + windX * .15f; val b = y[i] + dy[i] * v + windY * .15f
         if (land(a, b)) { x[i] = a; y[i] = b } else if (land(x[i], b)) { y[i] = b; dx[i] = -dx[i] * .5f; norm(i) } else if (land(a, y[i])) { x[i] = a; dy[i] = -dy[i] * .5f; norm(i) } else {
             var ox = 500 - x[i]; var oy = 500 - y[i]
@@ -472,7 +472,7 @@ class GardenNote(val day: Int, val what: Int, val a: Int = 0, val b: Int = 0, va
             FEW_GRAZERS -> if (a == 1) "Only one grazer is left." else "Only $a grazers are left."
             FEW_HUNTERS -> if (a == 1) "Only one hunter is left." else "Only $a hunters are left."
             MANY -> "$a grazers at once, more than ever before."
-            LINE -> "The $a${"th"} generation was born."
+            LINE -> "The ${a}th generation was born."
             DRY -> "The ground is dry nearly everywhere."
             OLDEST -> "A ${if (b == Garden.HUNTER) "hunter" else "grazer"} died of old age after $a days, the longest life so far."
             RAINED -> "You let it rain."
