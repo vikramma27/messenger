@@ -44,6 +44,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.nativeCanvas
@@ -52,6 +53,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -91,6 +93,7 @@ import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.Whole
 import app.relay.ui.haptics
+import app.relay.ui.low
 import app.relay.ui.plural
 import app.relay.ui.rememberOnce
 import kotlin.math.hypot
@@ -175,10 +178,11 @@ private fun GravityRoom(seed: String) {
         }
     }
     fun close() { sheet = "" }
+    val inSight = !low() && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } > 680.dp && LocalDensity.current.fontScale < 1.3f // beside the sheet there is still sky to be seen
     when (sheet) {
         "skies" -> SkiesSheet(skies, tab, { desk.ready(it); close() }, { leave(); desk.task(it); close() }, { m -> if (!desk.text(m.seed, m.name, true)) a.say(unreadable(m.seed)); close() }, { close() })
         "throw" -> ThrowSheet(stage, { sheet = "numbers" }) { close() }
-        "numbers" -> NumbersSheet(stage) { if (stage.thrown > 0) desk.touched = true; close() }
+        "numbers" -> NumbersSheet(stage, inSight) { if (stage.thrown > 0) desk.touched = true; close() }
         "body" -> BodySheet(stage, who) { if (stage.tried == null) desk.touched = true; close() }
         "all" -> AllSheet(stage, { who = it; sheet = "body" }, { close() })
         "keep" -> KeepSheet(skies, goes, if (ReadySkies.ALL.any { it.title == desk.title } || desk.title == "Where you left off") "My sky" else desk.title, { close() }) { desk.title = it; close() }
@@ -195,7 +199,7 @@ private fun GravityRoom(seed: String) {
 @Composable
 private fun SkyCloth(stage: SkyStage, top: Int, foot: Int, end: Int, on: Boolean, onBody: (Int) -> Unit) {
     stage.news; val tap = haptics(); val dp = LocalDensity.current.density; val words = "The sky: ${skyWords(stage.sky)}. ${if (stage.runs) "It moves" else "Time stands still"}"
-    Canvas(Modifier.fillMaxSize().semantics { contentDescription = words }.pointerInput(stage, on) {
+    Canvas(Modifier.fillMaxSize().clipToBounds().semantics { contentDescription = words }.pointerInput(stage, on) {
         if (on) awaitEachGesture {
             val down = awaitFirstDown(); val from = down.position; var mode = 0; var felt = 0 // 0 undecided, 1 aims, 2 looks around, 3 slides
             val slop = viewConfiguration.touchSlop; var at = from
@@ -226,7 +230,7 @@ private fun Head(desk: SkyDesk, modifier: Modifier, end: Int, onSkies: () -> Uni
     Column(modifier.fillMaxWidth().padding(end = with(LocalDensity.current) { end.toDp() }).background(Brush.verticalGradient(0f to SkyArt.GROUND, 0.6f to SkyArt.GROUND.copy(alpha = 0.7f), 1f to SkyArt.GROUND.copy(alpha = 0f))).windowInsetsPadding(WindowInsets.safeDrawing.only(if (end > 0) WindowInsetsSides.Top + WindowInsetsSides.Start else WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 4.dp)) {
         Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_arrow_back, "Back", onClick = rememberOnce { nav.back() })
-            Whole(desk.title.ifEmpty { "Gravity" }, Type.title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() })
+            Whole(desk.title.ifEmpty { "Gravity" }, Type.title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() }, lines = 2)
             IconBtn(R.drawable.ic_star, "Skies and tasks", onClick = onSkies)
             if (desk.bad == null) Menu(listOfNotNull(
                 if (free) MenuItem("Send this sky", R.drawable.ic_forward) { onSheet("send") } else null,

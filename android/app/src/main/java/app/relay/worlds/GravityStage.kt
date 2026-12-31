@@ -150,8 +150,8 @@ internal class SkyStage(private val art: SkyArt, /** Nothing moves by itself: no
         }
     }
     /** One moment back; the time stands still then, so that one sees where one is. */
-    fun back(): Boolean { runs = false; if (tried != null || !past.back(sky, (Sky.RATE * PACES[pace] * 0.6f).toInt().coerceAtLeast(8))) return false; heard = sky.events; samples = 0; slotId.fill(0); slotEnd.fill(NEVER); if (follow != 0 && sky.at(follow) < 0) leave(); sample(); ride(); changed(); return true }
-    fun small() { runs = false; run(16); changed() }
+    fun back(): Boolean { val far = if (runs) (Sky.RATE * PACES[pace] * 0.6f).toInt().coerceAtLeast(8) else 1; runs = false; if (tried != null || !past.back(sky, far)) return false; heard = sky.events; samples = 0; slotId.fill(0); slotEnd.fill(NEVER); if (follow != 0 && sky.at(follow) < 0) leave(); sample(); ride(); changed(); return true }
+    fun small() { runs = false; if (tried == null) past.mark(sky); run(16); changed() }
 
     // ---- the threads they leave behind
 
@@ -207,7 +207,7 @@ internal class SkyStage(private val art: SkyArt, /** Nothing moves by itself: no
     // ---- the throw
 
     private var startX = 0.0; private var startY = 0.0; private var fingerX = 0f; private var fingerY = 0f; private var goU = 0.0; private var goV = 0.0
-    private val seen by lazy(LazyThreadSafetyMode.NONE) { Sky() }; private val dots = FloatArray(2 * DOTS); private var dotted = 0; private var hits = false
+    private val seen by lazy(LazyThreadSafetyMode.NONE) { Sky() }; private val dots = FloatArray(2 * DOTS); private var dotted = 0; private var hits by mutableStateOf(false); private var byNumbers = false
 
     val mass get() = tried?.task?.mass ?: masses[kind]
     val throwKind get() = tried?.task?.kind ?: kind
@@ -217,13 +217,13 @@ internal class SkyStage(private val art: SkyArt, /** Nothing moves by itself: no
     private fun base() = tried?.base ?: if (follow == 0) -1 else sky.at(follow)
 
     /** Somebody pulls back from [x], [y] (on the screen) to [toX], [toY], as with a bow. */
-    fun aim(x: Float, y: Float, toX: Float, toY: Float) { if (!aiming) { startX = fromX(x); startY = fromY(y) }; fingerX = toX; fingerY = toY; aimAt(startX, startY, (x - toX) / scale.toDouble(), (y - toY) / scale.toDouble()) }
+    fun aim(x: Float, y: Float, toX: Float, toY: Float) { if (!aiming) { startX = fromX(x); startY = fromY(y) }; byNumbers = false; fingerX = toX; fingerY = toY; aimAt(startX, startY, (x - toX) / scale.toDouble(), (y - toY) / scale.toDouble()) }
     /** The same in the measures of the sky. */
     fun aimAt(x: Double, y: Double, u: Double, v: Double) {
         startX = x; startY = y; val s = sqrt(u * u + v * v); val k = if (s > fastest) fastest / s else 1.0; goU = u * k; goV = v * k; speed = (s * k).toFloat(); aiming = true; foretell(); tick++
     }
-    /** From here the finger is not on the cloth: the bow is drawn where it would be. */
-    fun byHand() { fingerX = toX(startX - goU); fingerY = toY(startY - goV) }
+    /** From here no finger is on the cloth: only the arrow is drawn, not the bow. */
+    fun withoutFinger() { byNumbers = true; tick++ }
     fun letGo(): Int {
         if (!aiming) return 0
         aiming = false; if (tried == null) past.mark(sky)
@@ -250,10 +250,10 @@ internal class SkyStage(private val art: SkyArt, /** Nothing moves by itself: no
     val ends get() = aiming && hits
 
     private fun bow(c: Canvas) {
-        val p = art.line; val x = toX(startX); val y = toY(startY); val d = throwDye; val far = hypot(fingerX - x, fingerY - y)
+        val p = art.line; val x = toX(startX); val y = toY(startY); val d = throwDye; val sp = hypot(goU, goV).toFloat()
         // The thread that is pulled, from the finger through the body, and a little arrow ahead of it.
-        p.color = art.pale[d]; p.alpha = 150; p.strokeWidth = 2.2f * dp; c.drawLine(fingerX, fingerY, x, y, p); p.alpha = 110; art.arc(c, fingerX, fingerY, 19 * dp, 0f, 360f, p)
-        if (far > 1f) { val ux = (x - fingerX) / far; val uy = (y - fingerY) / far; val s = (speed / fastest.toFloat()); val l = (22 + 46 * sqrt(s)) * dp; val ex = x + ux * l; val ey = y + uy * l; val b = 8 * dp
+        p.color = art.pale[d]; if (!byNumbers) { p.alpha = 150; p.strokeWidth = 2.2f * dp; c.drawLine(fingerX, fingerY, x, y, p); p.alpha = 110; art.arc(c, fingerX, fingerY, 19 * dp, 0f, 360f, p) }
+        if (sp > 0.5f) { val ux = (goU / sp).toFloat(); val uy = (goV / sp).toFloat(); val s = (speed / fastest.toFloat()); val l = (22 + 46 * sqrt(s)) * dp; val ex = x + ux * l; val ey = y + uy * l; val b = 8 * dp
             p.alpha = 235; p.strokeWidth = 3 * dp; c.drawLine(x, y, ex, ey, p); c.drawLine(ex, ey, ex - ux * b - uy * b * 0.7f, ey - uy * b + ux * b * 0.7f, p); c.drawLine(ex, ey, ex - ux * b + uy * b * 0.7f, ey - uy * b - ux * b * 0.7f, p) }
         for (k in 0 until dotted) {
             val u = k / DOTS.toFloat(); val px = midX + (dots[2 * k] - camX) * scale; val py = midY + (dots[2 * k + 1] - camY) * scale; p.color = art.pale[d]; p.alpha = (240 * (1 - 0.72f * u)).toInt(); p.strokeWidth = (4.2f - 1.8f * u) * dp; c.drawPoint(px, py, p)

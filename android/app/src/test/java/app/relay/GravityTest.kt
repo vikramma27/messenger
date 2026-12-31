@@ -89,7 +89,7 @@ class GravityTest {
         rule.tap("Aim by numbers"); rule.see("The dots in the sky"); clean("numbers"); rule.shot("gravity-3-numbers"); rule.tap("Throw"); rule.see("1 black hole")
     }
     @Test fun aRoundPathByNumbers() {
-        go(Page.Gravity()); rule.see("8 planets"); rule.tap("Mass and colour"); rule.tap("Aim by numbers"); rule.see("Distance"); rule.cord("Distance", 420); rule.cord("Place", 180); rule.see("left, 180°"); rule.tap("A round path"); rule.tap("Throw"); rule.see("9 planets")
+        go(Page.Gravity()); rule.see("8 planets"); rule.tap("Mass and colour"); rule.tap("Aim by numbers"); rule.see("Distance"); rule.cord("Distance", 420); rule.cord("Place", 180); rule.see("left, 180°"); rule.tap("A round path"); rule.see("It meets nothing"); rule.tap("Throw"); rule.see("9 planets")
         rule.tap("More"); rule.tap("What is in it"); rule.see("In this sky"); clean("the list"); rule.shot("gravity-4-list"); rule.tap("Star, Marigold"); rule.tap("Follow"); rule.see("Seen from the star"); clean("following"); rule.shot("gravity-5-follow"); rule.tap("Stop following"); rule.gone("Seen from the star")
     }
     @Test fun aBodyIsTouched() {

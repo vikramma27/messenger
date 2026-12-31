@@ -45,8 +45,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -172,7 +174,7 @@ internal fun ThrowSheet(stage: SkyStage, onNumbers: () -> Unit, onClose: () -> U
 
 /** A throw in numbers, for whoever does not draw it with a finger. */
 @Composable
-internal fun NumbersSheet(stage: SkyStage, onClose: () -> Unit) {
+internal fun NumbersSheet(stage: SkyStage, /** The sheet leaves the sky in sight. */ inSight: Boolean, onClose: () -> Unit) {
     val t = stage.tried; val home = t?.task?.home; val sky = stage.sky
     // The middle from which the place is told: the patch, the planet that gets a moon, or what is heaviest.
     val c = if (home != null) -1 else (t?.base?.takeIf { it >= 0 } ?: sky.heaviest()); val cx = home?.x ?: if (c < 0) 0.0 else sky.x[c]; val cy = home?.y ?: if (c < 0) 0.0 else sky.y[c]
@@ -183,22 +185,22 @@ internal fun NumbersSheet(stage: SkyStage, onClose: () -> Unit) {
         return ((place + 270f) % 360f) to ReadySkies.around(sky.mass[c] + stage.mass, far.toDouble()).toFloat().coerceAtMost(stage.fastest.toFloat())
     }
     var way by rememberSaveable { mutableFloatStateOf(round().first) }; var fast by rememberSaveable { mutableFloatStateOf(round().second) }
-    var tries by remember { mutableStateOf(false) } // only when somebody touches one of these is a throw shown
     fun show() {
-        tries = true; val a = place * PI / 180; val b = way * PI / 180; val x = cx + cos(a) * far; val y = cy + sin(a) * far
+        val a = place * PI / 180; val b = way * PI / 180; val x = cx + cos(a) * far; val y = cy + sin(a) * far
         // Speeds are meant as seen from what the camera follows; seen from the middle of a round path here.
         val f = if (t != null) (if (t.base >= 0) t.base else -1) else if (stage.follow == 0) -1 else sky.at(stage.follow); val u = if (c < 0 || c == f) 0.0 else sky.vx[c] - (if (f < 0) 0.0 else sky.vx[f]); val v = if (c < 0 || c == f) 0.0 else sky.vy[c] - (if (f < 0) 0.0 else sky.vy[f])
-        stage.aimAt(x, y, cos(b) * fast + u, sin(b) * fast + v); stage.byHand()
+        stage.aimAt(x, y, cos(b) * fast + u, sin(b) * fast + v); stage.withoutFinger()
     }
+    LaunchedEffect(Unit) { show() }
     Sheet({ stage.forget(); onClose() }) {
         val side = Modifier.padding(horizontal = 20.dp)
         Say("Aim by numbers", Type.title, side)
-        Say("The dots in the sky show where it goes.", Type.bodySmall, side, Ui.c.text2)
+        val met = if (!stage.aiming) "" else if (stage.ends) "It would run into another body." else "It meets nothing as far as can be foretold."
+        Say(if (inSight) "The dots in the sky show where it goes. $met" else met, Type.bodySmall, side.semantics { liveRegion = LiveRegionMode.Polite }, if (stage.aiming && stage.ends) Ui.c.warn else Ui.c.text2)
         Measure("Distance", far, near..maxOf(most, near + 1f), { "${it.roundToInt()}" }) { far = it; show() }
         Measure("Place", place, 0f..360f, ::compass) { place = it; show() }
         Measure("Direction", way, 0f..360f, ::compass) { way = it; show() }
         Measure("Speed", fast, 0f..minOf(stage.fastest.toFloat(), 900f), { "${it.roundToInt()}" }) { fast = it; show() }
-        if (tries && stage.ends) Say("It would run into another body.", Type.bodySmall, side, Ui.c.warn)
         if (home == null && c >= 0) Button("A round path", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Btn.TONAL) { round().let { way = it.first; fast = it.second }; show() }
         Button("Throw", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), enabled = stage.mayThrow(cx, cy)) { show(); stage.letGo(); onClose() }
     }
