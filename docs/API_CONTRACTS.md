@@ -39,6 +39,9 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 | `DELETE /v1/devices/{id}` | 20 | |
 | `POST /v1/pair` | 10 | → `{id, seconds}` for linking a phone |
 | `POST /v1/pair/{id}/keep` | 30 | the old phone still makes the copy: a box in which a new phone waits stays open for its whole time again; `404` over |
+| `PUT /v1/phone` | 5 | `{number}` (E.164, or `""`): be found by it. Only a keyed hash is kept |
+| `GET /v1/phone` | 30 | → `{set}` |
+| `POST /v1/phone/find` | 10, and 50 a day | `{number}` → `{people:[{accountId, handle, identityKey}]}`: who allowed it. Not proven by anybody |
 | `GET /v1/handles/{handle}` | 20 | → `{accountId, …}` if that person allows being found, else `not_found` |
 | `POST /v1/halves` | 10 | `{proof, half}` (32 bytes each) → `{id}`: one half of the lock of the copy in the person's own cloud |
 | `GET /v1/halves/{id}` | 30 | → `{left}`: how many wrong codes it still bears (own ones), `404` gone |

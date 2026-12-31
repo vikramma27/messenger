@@ -726,7 +726,9 @@ class Chats internal constructor(private val e: Engine) {
             val got = Crypto.fingerprint(e.crypto.identityOf(id)!!)
             check(key == null || key == got) { "wrong_key" }
             val c = contact(id) ?: Contact(id, name, handle)
-            if (c.bond == Bond.FRIEND) { put(c.copy(verified = c.verified || scanned && key != null)); return@tx }
+            if (c.bond == Bond.FRIEND) { // known already; the invitation still tells the other one that it arrived at this number
+                put(c.copy(verified = c.verified || scanned && key != null)); if (secret != null) with(e) { post(Hello(card(), accept = true, secret), listOf(id)) }; return@tx
+            }
             val accept = c.bond == Bond.ASKING
             val next = c.copy(name = c.name.ifEmpty { name }, handle = c.handle.ifEmpty { handle }, mark = c.mark.ifEmpty { Mark.checked(mark) }, bond = if (accept) Bond.FRIEND else Bond.ASKED, verified = scanned && key != null, profileAt = e.now())
             put(next)

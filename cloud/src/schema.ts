@@ -76,4 +76,9 @@ export const migrations: string[] = [
   `CREATE TABLE seen (account TEXT NOT NULL, device INTEGER NOT NULL, at INTEGER NOT NULL, named TEXT NOT NULL, PRIMARY KEY (account, device)) WITHOUT ROWID;`,
   // Until when a phone says that its person is in another call. Only for those named in seen; which call, and with whom, is never said.
   `CREATE TABLE busy (account TEXT NOT NULL, device INTEGER NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (account, device)) WITHOUT ROWID;`,
+  // Who wants to be found by phone number. n: a keyed hash of it, never the number. Nobody has proven it, so several may name the same one.
+  // sought: how many numbers an account looked for on that day, so that nobody tries out all numbers there are.
+  `CREATE TABLE phone (account TEXT PRIMARY KEY, n BLOB NOT NULL) WITHOUT ROWID;
+  CREATE INDEX phone_n ON phone(n);
+  CREATE TABLE sought (account TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL) WITHOUT ROWID;`,
 ];

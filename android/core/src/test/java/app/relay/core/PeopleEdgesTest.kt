@@ -90,6 +90,22 @@ class PeopleEdgesTest {
         until("they can write again") { b.text(a.id).any { it.body == "after" } }
     }
 
+    /** The proof that costs nothing: the invitation went to a number as a text message, and who opens it holds the number. */
+    @Test fun whoOpensTheInvitationSentToANumberHasThatNumber() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
+        val code = a.e.account.friendCode(door = false, number = "+15550100123")
+        b.e.chats.ask(code.user!!, code.who, key = code.key, secret = code.secret)
+        until("confirmed") { a.e.account.numberFlow(b.id).first() == "+15550100123" }
+        c.e.chats.ask(code.user!!, code.who, key = code.key, secret = code.secret)
+        until("the second one is a request") { a.e.dao.contact(c.id)?.bond == Bond.ASKING }
+        assertNull("a used link confirms nobody else", a.e.account.numberFlow(c.id).first())
+        val plain = a.e.account.friendCode(door = false); c.e.chats.ask(plain.user!!, plain.who, key = plain.key, secret = plain.secret)
+        until("connected") { a.e.dao.contact(c.id)?.bond == Bond.FRIEND }; assertNull("a link passed on otherwise confirms nothing", a.e.account.numberFlow(c.id).first())
+        // Connected already: the text message confirms the number later as well.
+        val later = a.e.account.friendCode(door = false, number = "+15550100124"); c.e.chats.ask(later.user!!, later.who, key = later.key, secret = later.secret)
+        until("confirmed later") { a.e.account.numberFlow(c.id).first() == "+15550100124" }
+    }
+
     @Test fun anInvitationConnectsOnePersonOnly() = runBlocking {
         val a = person("Host"); val b = person("Guest"); val c = person("Contact")
         val code = a.e.account.friendCode(door = false)

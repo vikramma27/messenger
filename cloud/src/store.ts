@@ -359,6 +359,29 @@ export class Store {
     return r ? this.account(str(r.id))?.a : undefined;
   }
 
+  /** Lets this account be found by a number ([n]: its keyed hash), or no longer. */
+  setPhone(account: string, n: Uint8Array | null): void {
+    if (!n) return this.run("DELETE FROM phone WHERE account=?", account);
+    this.run("INSERT INTO phone(account,n) VALUES(?,?) ON CONFLICT(account) DO UPDATE SET n=excluded.n", account, ab(n));
+  }
+
+  hasPhone(account: string): boolean {
+    return this.one("SELECT 1 AS x FROM phone WHERE account=?", account) !== undefined;
+  }
+
+  /** Counts one more search of this account today. False: that was too many. */
+  maySeek(account: string, day: number, most: number): boolean {
+    const r = this.one("SELECT day,n FROM sought WHERE account=?", account);
+    const n = r && int(r.day) === day ? int(r.n) : 0;
+    if (n >= most) return false;
+    this.run("INSERT INTO sought(account,day,n) VALUES(?,?,?) ON CONFLICT(account) DO UPDATE SET day=excluded.day, n=excluded.n", account, day, n + 1);
+    return true;
+  }
+
+  accountsByPhone(n: Uint8Array, but: string): Account[] {
+    return this.all("SELECT account FROM phone WHERE n=? AND account<>? ORDER BY account LIMIT 5", ab(n), but).flatMap((r) => this.account(str(r.account))?.a ?? []);
+  }
+
   updateAccount(id: string, handle: string, discoverable: boolean): void {
     this.tx(() => {
       this.freeHandle(handle, id);
@@ -384,6 +407,8 @@ export class Store {
       for (const d of this.duels(id)) this.run("DELETE FROM duels WHERE me=? AND other=? AND kind=?", d.with, id, d.kind);
       this.run("DELETE FROM duels WHERE me=?", id);
       this.dropHalves(id);
+      this.run("DELETE FROM phone WHERE account=?", id);
+      this.run("DELETE FROM sought WHERE account=?", id);
       this.run("DELETE FROM accounts WHERE id=?", id);
       if (this.accountCount > 0) this.accountCount--;
       return blobs.map((b) => str(b.id));

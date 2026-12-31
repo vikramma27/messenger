@@ -170,6 +170,8 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
         }
     }
     if (p.about.isNotBlank()) Say(p.about, Type.body, Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 2.dp, bottom = 12.dp), align = TextAlign.Center)
+    val number by remember(p.id) { a.engine.account.numberFlow(p.id) }.collectAsStateWithLifecycle(null)
+    if (friend) number?.let { n -> Card { Item(n, "Confirmed: they opened the invitation you sent to this number.", R.drawable.ic_call, end = { Glyph(R.drawable.ic_check_circle, tint = Ui.c.success, label = "Confirmed") }) { app.relay.ui.copy(c, n) } } }
     Card { Item("Safety code", if (p.changedAt > 0) "It has changed. Check it before you write." else if (p.verified) "Checked by you" else "Compare it once to be sure nobody is in between", R.drawable.ic_shield_person, end = { if (p.verified && p.changedAt == 0L) Glyph(R.drawable.ic_check_circle, tint = Ui.c.success, label = "Checked") else Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Safety(p.id)) } }
     if (friend) app.relay.games.HeadToHeadItem(p.id, p.shown)
     if (x != null) { Shared(p.id); ChatSettings(x, true) }

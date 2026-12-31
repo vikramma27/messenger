@@ -2,7 +2,7 @@
 
 Short records: what, why, what it costs. Newest last. A record that was replaced stays, marked "replaced by N". Comparisons of tools are in [TECHNOLOGY_SELECTION.md](TECHNOLOGY_SELECTION.md).
 
-1. **Invitation only, no phone numbers.** Fits a private circle, avoids SMS costs and address books. Cost: people must meet or send a link. *The "invitation only" part is replaced by 22: joining needs no invitation any more. The part about phone numbers stands; an invitation now connects two people.*
+1. **Invitation only, no phone numbers.** *(Since 31 December 2026 a number can be given freely, to be found by it; the service keeps a keyed hash. The proof is the invitation sent to that number.)* Fits a private circle, avoids SMS costs and address books. Cost: people must meet or send a link. *The "invitation only" part is replaced by 22: joining needs no invitation any more. The part about phone numbers stands; an invitation now connects two people.*
 2. **One server program, SQLite.** Nobody should need to administer it. Cost: one circle for each server, no federation. *Replaced by 21: nobody runs a server.*
 3. **Pinned key in the invitation instead of a domain.** Works at home, costs nothing, stricter than web certificates. Cost: a server that was set up anew needs new invitations. *Replaced by 21: the service has a public certificate and the app pins nothing by default.*
 4. **libsignal, therefore AGPL-3.0 for the app.** The best reviewed encryption is worth the licence. Cost: whoever receives the app may ask for its source.

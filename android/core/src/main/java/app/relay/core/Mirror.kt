@@ -31,7 +31,7 @@ import kotlinx.serialization.Serializable
     /** Group links of this admin, "" when switched off; groups this person asked to join, with the admin asked. */
     val links: Map<String, String> = emptyMap(), val waits: Map<String, String> = emptyMap(),
     /** Invitation codes and until when they work; codes used, and by whom. */
-    val codes: Map<String, Long> = emptyMap(), val usedCodes: Map<String, String> = emptyMap(),
+    val codes: Map<String, Long> = emptyMap(), val usedCodes: Map<String, String> = emptyMap(), /** The phone number a code was sent to. */ val codeNumbers: Map<String, String> = emptyMap(),
     /** How far the phone that says it is with getting the photos and files of its chats. */
     val copied: Copied? = null,
     /** A phone that was just linked: the pairing box through which it came. */
@@ -140,7 +140,7 @@ internal class Mirror(private val e: Engine) {
             if (t > 0) put(Kv(AT + STAR + g, "$t:$on".encodeToByteArray()))
         }
         with(e.joins) { mirror(s.links, s.waits) }
-        with(e.account) { takeCodes(s.codes, s.usedCodes) }
+        with(e.account) { takeCodes(s.codes, s.usedCodes, s.codeNumbers) }
     }
 
     private companion object {

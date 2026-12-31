@@ -127,3 +127,7 @@ ui/Info.kt:111). Not every screen that shows "online" was checked for the presen
 | Several people are invited one after the other | each gets a code of their own, good for one person | `InviteNumberTest.eachPersonGetsACodeOfTheirOwn` |
 | Too short, too long, letters, service codes, Tamil digits | only what can be dialled is taken; digits of other scripts count | `InviteNumberTest.onlyWhatCanBeDialledIsTaken` |
 | Where it is found | in New chat, and back leads there | `InviteNumberTest.itIsFoundFromTheListOfPeople` |
+| Is it really their number, without a paid service? | who opens the text message sent to a number holds it; it is confirmed on the phone of the one who sent it, also between people who are connected already; a used link or one sent another way confirms nobody | `PeopleEdgesTest.whoOpensTheInvitationSentToANumberHasThatNumber`, `InviteNumberTest.theInvitationGoesToTheNumberAndConnects` |
+| Somebody types a number that is not theirs | they are found with it, shown as not confirmed; the text message goes to the real holder | `InviteNumberTest.whoAllowsItIsFoundByTheNumber` |
+| Somebody did not allow it, or is not here | nobody is found, and it is not said which of the two | `InviteNumberTest.nobodyIsFoundWhoDidNotAllowIt` |
+| The own number is switched on and off | found, and no longer found | `InviteNumberTest.theOwnNumberIsSwitchedOnAndOff` |

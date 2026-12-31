@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -112,14 +113,14 @@ class Accounts internal constructor(private val e: Engine) {
     }
 
     private fun Tx.forgetAccount() {
-        listOf(Engine.ME, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, SIGNUP).forEach { dropKv(it) }
+        listOf(Engine.ME, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, SIGNUP, OWN_NUMBER).forEach { dropKv(it) }
         dropAllSessions(); dropAllKeys(); dropAllPeers()
     }
 
     // ---- codes for friends
 
     /** [all]: codes and until when they work. [used]: code and who came with it, so that their phones may ask again. */
-    @Serializable private data class Codes(val all: Map<String, Long> = emptyMap(), val used: Map<String, String> = emptyMap())
+    @Serializable private data class Codes(val all: Map<String, Long> = emptyMap(), val used: Map<String, String> = emptyMap(), /** The number a code was sent to. */ val numbers: Map<String, String> = emptyMap())
 
     private fun Tx.codes() = kv(CODES)?.let { json.decodeFromString(Codes.serializer(), it.decodeToString()) } ?: Codes()
     private fun Tx.save(c: Codes) = put(Kv(CODES, json.encodeToString(Codes.serializer(), c).encodeToByteArray()))
@@ -134,31 +135,47 @@ class Accounts internal constructor(private val e: Engine) {
         c.used.entries.firstOrNull { same(it.key) }?.let { return it.value == from }
         val hit = c.all.entries.firstOrNull { same(it.key) } ?: return false
         if (hit.value <= e.now()) return false
-        save(Codes(c.all.filterKeys { it != hit.key }.filterValues { it > e.now() }, (c.used + (hit.key to from)).entries.toList().takeLast(MAX_USED).associate { it.key to it.value }))
+        save(Codes(c.all.filterKeys { it != hit.key }.filterValues { it > e.now() }, (c.used + (hit.key to from)).entries.toList().takeLast(MAX_USED).associate { it.key to it.value }, c.numbers - hit.key))
+        c.numbers[hit.key]?.let { proven(from, it) }
         with(e.chats) { sync(SyncLooks(usedCodes = mapOf(hit.key to from))) }
         return true
     }
 
     /** From another phone of this person. */
-    internal fun Tx.takeCodes(all: Map<String, Long>, used: Map<String, String>) {
+    internal fun Tx.takeCodes(all: Map<String, Long>, used: Map<String, String>, numbers: Map<String, String> = emptyMap()) {
         if (all.isEmpty() && used.isEmpty()) return
         val c = codes()
         val u = (c.used + used).entries.toList().takeLast(MAX_USED).associate { it.key to it.value }
-        save(Codes((c.all + all).filterKeys { it !in u }.filterValues { it > e.now() }, u))
+        val open = (c.all + all).filterKeys { it !in u }.filterValues { it > e.now() }; val n = c.numbers + numbers
+        used.forEach { (code, who) -> n[code]?.let { proven(who, it) } }
+        save(Codes(open, u, n.filterKeys { it in open }))
     }
+
+    // ---- phone numbers
+
+    /**
+     * Whose number is known for certain, without any paid service: an invitation went to it as a text message, and this person opened it.
+     * Only this person's own phones know it.
+     */
+    private fun Tx.proven(who: String, number: String) = put(Kv(NUMBER + who, number.encodeToByteArray()))
+    fun numberFlow(who: String): Flow<String?> = e.dao.kvFlow(NUMBER + who).map { it?.decodeToString() }
+    fun ownNumberFlow(): Flow<String?> = e.dao.kvFlow(OWN_NUMBER).map { it?.decodeToString() }
+    /** "": not to be found by a number. The service keeps only a hash of it. */
+    suspend fun setNumber(number: String) { e.net().phone(number); e.tx { if (number.isEmpty()) dropKv(OWN_NUMBER) else put(Kv(OWN_NUMBER, number.encodeToByteArray())) } }
+    suspend fun findNumber(number: String): List<Found> = e.net().findPhone(number).people
 
     /**
      * A code that opens the server's door for one new person and connects them with this one.
      * [door] false: only for people who already use this server.
      */
-    suspend fun friendCode(door: Boolean): Invite {
+    suspend fun friendCode(door: Boolean, /** Where it is sent to as a text message. */ number: String? = null): Invite {
         val m = e.need()
         val code = if (door) e.net().invite().code else null
         return e.tx {
             val secret = randomBytes(16).b64()
             val until = e.now() + 7 * Engine.DAY
-            codes().let { save(it.copy(all = it.all.filterValues { t -> t > e.now() } + (secret to until))) }
-            with(e.chats) { sync(SyncLooks(codes = mapOf(secret to until))) }
+            codes().let { save(it.copy(all = it.all.filterValues { t -> t > e.now() } + (secret to until), numbers = if (number == null) it.numbers else it.numbers + (secret to number))) }
+            with(e.chats) { sync(SyncLooks(codes = mapOf(secret to until), codeNumbers = if (number == null) emptyMap() else mapOf(secret to number))) }
             Invite(m.server, code, m.id, m.name, Crypto.fingerprint(e.crypto.identityKey), secret, mark = m.mark)
         }
     }
@@ -731,6 +748,8 @@ class Accounts internal constructor(private val e: Engine) {
         /** The last card that was given to the contacts, by its name in the outbox. */
         const val CARD = "card"
         const val CODES = "codes"
+        const val NUMBER = "number/"
+        const val OWN_NUMBER = "ownNumber"
         const val SIGNUP = "signup"
         const val BACKUP_KEY = "backupKey"
         const val COPY = "copyFiles"

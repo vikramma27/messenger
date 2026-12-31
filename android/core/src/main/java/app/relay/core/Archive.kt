@@ -300,7 +300,7 @@ internal class Archive(private val e: Engine) {
         const val ASIDE = "backup"
         private val MAGIC = "RELAYBK1".encodeToByteArray()
         private const val MAX_VALUE = 8 shl 20
-        private val KV = listOf(Engine.ME, Engine.SETTINGS, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, "codes", Attic.KEY, Walks.PLAN, Offers.KEY, Soses.SETUP)
+        private val KV = listOf(Engine.ME, Engine.SETTINGS, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, "codes", Accounts.OWN_NUMBER, Attic.KEY, Walks.PLAN, Offers.KEY, Soses.SETUP)
         /** The steps of the days. A second phone counts for itself, or not at all: two that count the same walk would make two of it. */
         private const val WALK = "WalkDay"
         /** The wake-ups. They ring on the phone where somebody agreed to them, and never on two at once. */
@@ -308,7 +308,7 @@ internal class Archive(private val e: Engine) {
         /** So much of the kept stickers a linked phone gets. */
         private const val SHELF_MOST = 64L shl 20
         /** Kept in Kv under a name for each chat or person: pictures of groups, their links and who asks to come in, since when only admins write, refused reminders, old profile pictures, and who was a contact before being blocked. */
-        private val BESIDE = listOf("picture/", Joins.LINK, Joins.ASK, Joins.WAIT, Chats.QUIET_AT, Chats.BLOCKED_FROM, Together.REFUSED, Nears.KEY, Faces.KEY, Faces.RULE, Soses.MUTED, Plays.GUESS, Plays.CHAIN, Plays.GONE_AT)
+        private val BESIDE = listOf("picture/", Accounts.NUMBER, Joins.LINK, Joins.ASK, Joins.WAIT, Chats.QUIET_AT, Chats.BLOCKED_FROM, Together.REFUSED, Nears.KEY, Faces.KEY, Faces.RULE, Soses.MUTED, Plays.GUESS, Plays.CHAIN, Plays.GONE_AT)
         /** Comes along to every copy, and on a phone that has some already nothing of its own is replaced. */
         private val ADDED = listOf(Stickers.KEY)
         /** `Recording` is not here on purpose: nothing about a recorded call leaves the phone, neither to the Drive nor to a linked phone. */

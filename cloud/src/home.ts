@@ -21,7 +21,7 @@ import { exportKept, importKept, type Plain } from "./backup.ts";
 import { lock } from "./lock.ts";
 import { migrations } from "./schema.ts";
 import { Waker, readKey } from "./wake.ts";
-import { addressKey, b64, equalBytes, hmacKey, randomId, secretEquals, sha256, unb64url, utf8, verifyP256, importP256 } from "./util.ts";
+import { addressKey, b64, equalBytes, hmac, hmacKey, randomId, secretEquals, sha256, unb64url, utf8, verifyP256, importP256 } from "./util.ts";
 
 const MAX_BODY = 256 << 10; // one encrypted envelope
 const MAX_ENVELOPES = 500;
@@ -37,6 +37,9 @@ const BUSY_MOST = 7200; // so many seconds a phone can say at once that its pers
 const BLOBS_AT_ONCE = 100;
 const HOUSEKEEP_MS = 6 * 3600000;
 const HANDLE_RE = /^[a-z][a-z0-9_]{2,23}$/;
+
+/** How many phone numbers one account may look for in a day. */
+const PHONE_SEARCHES = 50;
 
 /** What a request handler sees. */
 interface Req {
@@ -462,6 +465,9 @@ export class Home extends DurableObject<Env> implements RoomHost {
       auth("GET", "/v1/devices", 60, (r) => this.devices(r)),
       auth("DELETE", "/v1/devices/{id}", 20, (r) => this.removeDevice(r)),
       auth("GET", "/v1/handles/{handle}", 20, (r) => this.lookup(r)),
+      auth("GET", "/v1/phone", 30, (r) => json(200, { set: this.store.hasPhone(r.account) })),
+      auth("PUT", "/v1/phone", 5, (r) => this.putPhone(r)),
+      auth("POST", "/v1/phone/find", 10, (r) => this.findPhone(r)),
       auth("POST", "/v1/invites", 10, (r) => this.invite(r)),
 
       auth("GET", "/v1/keys", 60, (r) => this.keyCounts(r)),
@@ -721,6 +727,26 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const a = this.store.accountByHandle(r.params.handle!);
     if (!a) throw errNotFound();
     return json(200, { accountId: a.accountId, handle: a.handle, identityKey: a.identityKey });
+  }
+
+  /** The number in the form +914412345678, hashed with a key only this service has: a stolen store tells no numbers. */
+  private async phoneHash(number: string): Promise<Uint8Array> {
+    if (!/^\+[1-9]\d{6,14}$/.test(number)) throw bad("number");
+    return hmac(await this.key(), `phone|${number}`);
+  }
+
+  /** {number}: who types it finds this account; "": no longer. */
+  private async putPhone(r: Req): Promise<Response> {
+    const number = (await readJson(r.req, 1 << 10)).str("number");
+    this.store.setPhone(r.account, number === "" ? null : await this.phoneHash(number));
+    return json(200, { set: number !== "" });
+  }
+
+  /** {number} in the body, never in an address: addresses are written into logs. */
+  private async findPhone(r: Req): Promise<Response> {
+    const n = await this.phoneHash((await readJson(r.req, 1 << 10)).str("number"));
+    if (!this.store.maySeek(r.account, Math.floor(Date.now() / DAY_MS), PHONE_SEARCHES)) throw new Fail(429, "rate_limited");
+    return json(200, { people: this.store.accountsByPhone(n, r.account).map((a) => ({ accountId: a.accountId, handle: a.handle, identityKey: a.identityKey })) });
   }
 
   private invite(r: Req): Response {

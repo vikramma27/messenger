@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**2517 cases, 3 of them open.**
+**2521 cases, 3 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -21,7 +21,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-NOTES.md | notes to oneself: the cloth, tags, what is done | 20 | 0 |
 | EDGES-NUMBERS.md | the owner's numbers: counting, the private link, the page | 31 | 0 |
 | EDGES-PAGES.md | voice messages and music, notes, lists, reminders, sharing, assistant, viewer, sounds, wallpapers, linked phones | 117 | 0 |
-| EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 82 | 0 |
+| EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 86 | 0 |
 | EDGES-PHOTOS.md | photos, videos and contacts: choosing, sending, saving, the large look | 51 | 0 |
 | EDGES-PLACES.md | the large movements of the places: cloth, opening, turning room, rows that become pages | 36 | 0 |
 | EDGES-PLAY.md | two games in the chat of two people: guess what I am doing, and the word chain | 38 | 0 |

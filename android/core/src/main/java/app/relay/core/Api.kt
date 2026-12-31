@@ -77,6 +77,7 @@ data class NewDevice(val name: String, val authKey: String, val registrationId: 
 @Serializable data class DeviceInfo(val id: Int, val name: String, val created: Long, val seenDay: Long)
 @Serializable data class DeviceList(val devices: List<DeviceInfo>, val current: Int)
 @Serializable data class Found(val accountId: String, val handle: String, val identityKey: String)
+@Serializable data class FoundMany(val people: List<Found> = emptyList())
 @Serializable data class NewInvite(val code: String, val days: Int)
 @Serializable data class Turn(val urls: List<String>, val username: String = "", val credential: String = "", val ttl: Long = 0)
 @Serializable data class KeyCounts(val preKeys: Int, val kyberPreKeys: Int)
@@ -230,6 +231,9 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun devices(): DeviceList = get("/v1/devices")
     suspend fun removeDevice(id: Int) { ask<JsonObject>("DELETE", "/v1/devices/$id") }
     suspend fun find(handle: String): Found = get("/v1/handles/$handle")
+    /** [number] in the form +914412345678; "": not to be found by a number any more. */
+    suspend fun phone(number: String) { ask<JsonObject>("PUT", "/v1/phone", buildJsonObject { put("number", number) }) }
+    suspend fun findPhone(number: String): FoundMany = ask("POST", "/v1/phone/find", buildJsonObject { put("number", number) })
     suspend fun invite(): NewInvite = ask("POST", "/v1/invites")
     /** [reserve]: the small relay for a voice call that finds no other way. */
     suspend fun turn(reserve: Boolean = false): Turn = get(if (reserve) "/v1/turn?reserve=1" else "/v1/turn")
