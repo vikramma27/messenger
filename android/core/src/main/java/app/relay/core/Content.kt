@@ -211,7 +211,8 @@ data class CallSignal(
 
 @Serializable data class Ice(val mid: String, val line: Int, val sdp: String)
 
-@Serializable @SerialName("story") data class StoryPost(val text: String = "", val style: Int = 0, val file: FileRef? = null, val hours: Int = 24) : Content
+@Serializable @SerialName("story") data class StoryPost(val text: String = "", val style: Int = 0, val file: FileRef? = null, val hours: Int = 24,
+    /** It is for this person alone, see [OnePerson]. An older app shows it without saying so. */ val only: String? = null) : Content
 @Serializable @SerialName("storySeen") data class StorySeen(val target: String) : Content
 
 @Serializable @SerialName("place")

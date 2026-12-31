@@ -88,6 +88,7 @@ fun YouPage() {
         Threaded(cloth, dye.solid) {
             Card {
                 Item("Edit profile", "Name, picture, mark and handle", R.drawable.ic_edit) { nav.go(Page.Profile) }
+                Line(); Item("Then and now", "Your old profile pictures", R.drawable.ic_history) { nav.go(Page.Then()) }
                 if (ring != null && ring.up) { Line(); Item("My status", if (ring.sending != null) "Being sent" else "${plural(ring.parts, "part")} \u00b7 ${leftWords(ring.ends, ring.now)}" + if (ring.viewers.isNotEmpty()) " \u00b7 seen by ${ring.viewers.size}" else "", R.drawable.ic_status) { me?.let { nav.go(Page.Status(it.id)) } } }
                 Line(); Item("Show my invitation", "A code that connects one person with you", R.drawable.ic_qr_code) { nav.go(Page.Invite()) }
                 if (!hidden) { Line(); Item("Vault", "Photos, documents and notes behind a PIN", R.drawable.ic_key) { nav.go(Page.Vault) } }

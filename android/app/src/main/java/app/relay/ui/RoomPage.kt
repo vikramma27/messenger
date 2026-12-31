@@ -54,6 +54,7 @@ private val SORTS = listOf(
     Sort("Files and music", 6, setOf(FileKind.FILE, FileKind.AUDIO)), Sort("Voice messages", 2, setOf(FileKind.VOICE)),
 )
 private const val RECORDINGS = 1
+private const val FACES = 3
 
 /** What takes room on this phone and in the person's own cloud, what may leave this phone, and how it does so by itself. */
 @Composable
@@ -62,6 +63,7 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val nav = LocalNav.current
     val c = LocalContext.current
     val kinds by remember { a.dao.kindsFlow() }.collectAsStateWithLifecycle(emptyList())
+    val faces by remember { a.engine.faces.roomFlow() }.collectAsStateWithLifecycle(0 to 0L)
     val taped by produceState(0L) { value = a.graph.recorded() }
     val cloud by remember { a.engine.attic.cloud() }.collectAsStateWithLifecycle(null)
     val pace by produceState<Long?>(null, kinds, s.atticKeep) { value = a.engine.space.pace() }
@@ -78,7 +80,8 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 
     val dyes = Ui.c.dyes
     val sorts = SORTS.mapNotNull { x -> val own = kinds.filter { it.kind in x.kinds }; if (own.isEmpty()) null else Triple(x.name, dyes[x.dye].solid, own.sumOf { it.count } to own.sumOf { it.bytes }) } +
-        if (taped > 0) listOf(Triple("Recorded calls", dyes[RECORDINGS].solid, 0 to taped)) else emptyList()
+        (if (taped > 0) listOf(Triple("Recorded calls", dyes[RECORDINGS].solid, 0 to taped)) else emptyList<Triple<String, Color, Pair<Int, Long>>>()) +
+        (if (faces.first > 0) listOf(Triple("Old profile pictures", dyes[FACES].solid, faces)) else emptyList())
     Card {
         Ribbon(sorts.map { it.second to it.third.second })
         Item("Photos, videos and files", "${size(c, files)}, encrypted on this phone", R.drawable.ic_image) { nav.go(Page.Gallery(null)) }

@@ -230,7 +230,7 @@ class StatusEdgesTest {
             assertFalse("not before it is known", canShare())
         } finally { go.countDown(); busy.join() }
         rule.waitUntil(20_000) { rule.waitForIdle(); canShare() }
-        rule.see("1 of 2")
+        rule.see("Only Contact")
         rule.tap("Share")
         rule.work { until("the chosen one has it") { other.e.dao.storiesFlow(me, 0).first().any { it.text == "For one person" } } }
         rule.work { e.chats.send(host.id, "After it"); until("what comes after it is there") { host.text(me).any { it.body == "After it" } } }
@@ -244,7 +244,7 @@ class StatusEdgesTest {
         rule.write("Words of your status", "Between us")
         rule.waitUntil(20_000) { rule.waitForIdle(); canShare() }
         val host = person("Host", "host_one")
-        rule.see("1 of 2")
+        rule.see("Only Contact")
         rule.tap("Share")
         rule.work { until("the chosen one has it") { other.e.dao.storiesFlow(me, 0).first().any { it.text == "Between us" } } }
         rule.work { e.chats.send(host.id, "After it"); until("what comes after it is there") { host.text(me).any { it.body == "After it" } } }

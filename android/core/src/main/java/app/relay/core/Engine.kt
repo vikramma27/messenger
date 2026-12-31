@@ -180,6 +180,8 @@ class Engine(
     val together = Together(this)
     val wakes = Wakes(this)
     val nears = Nears(this)
+    /** Old profile pictures: one's own, and those of contacts who allow it. */
+    val faces = Faces(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)
@@ -437,6 +439,7 @@ class Engine(
         tx { retryAll(); with(finder) { tick(now()) } }
         senderWake.trySend(Unit)
         chats.hereAgain()
+        tx { with(faces) { settle() } }
         media.resume()
         media.tell()
         attempt { account.syncDevices() }

@@ -214,7 +214,7 @@ class Media internal constructor(private val e: Engine) {
      * Makes the parts one after the other in the background, also after the page that asked has closed, and posts each when it is made, so
      * that they keep their order. A failure stops there and goes to [onFail] with a way to go on from the part that failed.
      */
-    fun postMaking(pieces: List<Piece>, hours: Int, hideFrom: Set<String>, style: Int = 0, among: Set<String>? = null, onGone: () -> Unit = {}, onPosted: (Int) -> Unit = {}, onFail: (Throwable, () -> Unit) -> Unit = { _, _ -> }): String {
+    fun postMaking(pieces: List<Piece>, hours: Int, hideFrom: Set<String>, style: Int = 0, among: Set<String>? = null, only: String? = null, onGone: () -> Unit = {}, onPosted: (Int) -> Unit = {}, onFail: (Throwable, () -> Unit) -> Unit = { _, _ -> }): String {
         val mark = newId()
         fun from(k: Int) {
             val job = e.scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -226,7 +226,7 @@ class Media internal constructor(private val e: Engine) {
                         try {
                             val f = pieces[i].make { share -> posting.update { m -> m + (mark to Posting(share.coerceIn(0f, 1f), pieces.size - i)) } }
                             made = f
-                            e.chats.postStory(pieces[i].text, style, f, hours, hideFrom, among)
+                            e.chats.postStory(pieces[i].text, style, f, hours, hideFrom, among, only)
                         } catch (x: Throwable) { made?.path?.let(e.files::drop); throw x }
                         i++
                         onPosted(i)
@@ -499,6 +499,7 @@ class Media internal constructor(private val e: Engine) {
 
     internal fun fetchAvatar(who: String?, r: FileRef?) { val face = r?.hash.orEmpty(); faces[who.orEmpty()] = face; picture(r) { p ->
         if (faces[who.orEmpty()] != face) { p?.let { after { e.files.drop(it.substringBefore(':')) } }; return@picture }
+        with(e.faces) { if (who == null) was(e.need().id, e.need().picture, r?.hash) else was(who, contact(who)?.avatar, r?.hash) }
         if (who == null) with(e) { saveMe(need().copy(picture = p)) } else contact(who)?.let { put(it.copy(avatar = p)) }
         if (who == null) contact(e.need().id)?.let { put(it.copy(avatar = p)) }
     } }
@@ -586,7 +587,7 @@ class Media internal constructor(private val e: Engine) {
                 picturedQuotes().forEach { m -> m.quoted()?.let { q -> if (files(q.id).any { f -> f.once }) update(m.copy(reply = q.copy(thumb = "").text())) } }
             }
         }
-        val known = e.tx { (filePaths() + pictures().map { it.substringBefore(':') } + listOfNotNull(e.me.value?.picture?.substringBefore(':'))).toSet() } + links().values.map { it.substringBefore(':') }
+        val known = e.tx { (filePaths() + pictures().map { it.substringBefore(':') } + listOfNotNull(e.me.value?.picture?.substringBefore(':')) + Faces.paths(this)).toSet() } + links().values.map { it.substringBefore(':') }
         withContext(Dispatchers.IO) { e.files.sweep(known, System.currentTimeMillis() - Engine.DAY) }
     }
 
