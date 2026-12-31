@@ -433,6 +433,7 @@ class Notifier(private val graph: Graph) {
         if (manager.getNotificationChannel(WAKECALL) == null) manager.createNotificationChannel(made(WAKECALL, "Nobody answers a wake-up", "Rings when somebody you wanted to wake does not answer, and offers to call", NotificationManager.IMPORTANCE_HIGH) {
             setSound(android.provider.Settings.System.DEFAULT_RINGTONE_URI, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); enableVibration(true) })
         val b = base(WAKECALL, title, "Call them now?", open = open, shown = "Nobody answers a wake-up", sign = R.drawable.ic_alarm).setTimeoutAfter(RINGS_FOR)
+        if (nameless && row.locked) b.extras.putBoolean(NAMELESS, true) // it says nothing and calls nobody: hiding the chat need not silence it
         // Out of a hidden chat nothing rings from here: its lock comes first.
         if (!row.locked) b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_call, "Call now", PendingIntent.getActivity(app, "wc-${w.chat}".hashCode(), CallBack.intent(app, w.chat, false), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
         b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_close, "Not now", action(CALM, w.chat, false)).build())
