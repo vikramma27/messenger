@@ -29,12 +29,15 @@ def tone():
     import math, os, struct, wave
     p = emu.OUT + 'hum.wav'; w = wave.open(p, 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
     w.writeframes(b''.join(struct.pack('<h', int(9000 * math.sin(2 * math.pi * (220 + 40 * (i // 16000 % 8)) * i / 16000))) for i in range(16000 * 40))); w.close()
-    adb('push', p, '/sdcard/Music/hum.wav', t=120); os.remove(p); sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/hum.wav', ok=False); time.sleep(3)
+    adb('push', p, '/sdcard/Download/hum.wav', t=120); os.remove(p)
+    for to in ('', ' -n com.android.providers.media/.MediaScannerReceiver'): sh(f'am broadcast{to} -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/hum.wav', ok=False)
+    sh('content call --uri content://media --method scan_volume --arg external_primary', ok=False, t=120); time.sleep(3)
 
 def room():
     """One opens it with a file of the phone, the other comes in, and both players run."""
     tone(); home(A); tap('Contact', exact=True); time.sleep(1.2); tap('More', exact=True); time.sleep(.8); tap('Listening room', exact=True); time.sleep(1.5); shot('fresh-room-1-empty'); print(words()[:20])
     tapif('Yes, these are headphones'); tap('Choose music', exact=True); time.sleep(1.2); shot('fresh-room-2-where'); tap('From this phone', exact=True); time.sleep(2.5); shot('fresh-room-2-files')
+    if not find('hum.wav'): tapif('Show roots', exact=True); time.sleep(1.5); print('places:', words()[:16]); tapif('Downloads', exact=True); time.sleep(2.5)
     tap('hum.wav', 25) ; time.sleep(2); shot('fresh-room-3-chosen'); tapif('Send', exact=True); time.sleep(4); shot('fresh-room-4-open'); print('A:', words()[:20])
     home(B); tap('Local User', exact=True); time.sleep(2); shot('fresh-room-5-invited'); tapif('Look', exact=True); see('Join', 90); tap('Join', exact=True); time.sleep(6); shot('fresh-room-6-joined'); print('B:', words()[:20])
     playing = lambda: [l.strip()[:160] for l in sh('dumpsys audio', ok=False).splitlines() if 'state:started' in l and ('USAGE_MEDIA' in l or 'usage=1 ' in l)]
