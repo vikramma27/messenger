@@ -96,7 +96,7 @@ data class FileRow(
 }
 
 /** A [FileRow] as far as [Attic] needs it. */
-class Known(val id: Long, val guid: String)
+class Familiar(val id: Long, val guid: String)
 class AtticFile(val id: Long, val hash: String, val path: String?, val size: Long, val state: Int, /** Of an own message, or a sticker this person kept. */ val mine: Boolean)
 /** A file that may leave this phone, and the number of its message. */
 class SpaceFile(@Embedded val file: FileRow, val number: Long, val at: Long, val chat: String)
@@ -379,7 +379,7 @@ interface Dao {
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND id>:from AND deleted=0 AND $HERE AND kind NOT IN (${MessageKind.NOTICE},${MessageKind.CALL}) ORDER BY id DESC LIMIT 60") fun sinceFlow(chat: String, from: Long): Flow<List<MessageItem>>
     @Query("SELECT COALESCE(MAX(id),0) FROM Message WHERE chat=:chat") fun newestId(chat: String): Long
     /** What came after this one and is no news any more: read, or written by this person. */
-    @Query("SELECT id,guid FROM Message WHERE chat=:chat AND id>:from AND (mine=1 OR read=1)") fun knownSince(chat: String, from: Long): List<Known>
+    @Query("SELECT id,guid FROM Message WHERE chat=:chat AND id>:from AND (mine=1 OR read=1)") fun knownSince(chat: String, from: Long): List<Familiar>
     // ---- notes to oneself
     /** All of them, newest first; what is only told to the chat ("You pinned a message") is no note. */
     @Query("""SELECT m.guid guid, m.at at, m.kind kind, substr(m.body,1,120) start, CASE WHEN instr(m.body,'#')>0 THEN m.body ELSE '' END tagged, m.body LIKE '%http%://%' link,
