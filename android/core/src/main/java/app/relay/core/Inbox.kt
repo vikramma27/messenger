@@ -140,6 +140,8 @@ internal class Inbox(private val e: Engine) {
             is Have -> with(e.finder) { found(m.id, d.fromDevice, b) }
             is Hand -> with(e.straight) { heard(m.id, d.fromDevice, null, null, b) }
             is GroupState -> groupState(m, d.from, true, p.group ?: return, b, d.ts)
+            is ThreadOwn -> with(e.threads) { own(b) }
+            is ThreadAsk -> with(e.threads) { asked(b.chat, m.id, b) }
             else -> p.chat?.let { chat ->
                 if (p.group == null && contact(chat) == null && chat != m.id) return
                 val story = b is StoryPost || chat == m.id && b is Delete
@@ -158,7 +160,7 @@ internal class Inbox(private val e: Engine) {
         // and none that something else here has already: a changed app could otherwise reach the stickers or another message's photos.
         if (!mine && (!OWN_FORM.matches(p.id) || p.body.new && (story(p.id) != null || later(p.id) != null))) return
         fun insert(kind: Int, body: String, extra: String = "", reply: String = "", timer: Int = 0, forwarded: Int = 0, mention: Boolean = false): Boolean {
-            if (p.group == null) with(e.chats) { again(chat, timer.takeIf { kind == MessageKind.TEXT && Memory.MARK !in extra && Play.MARK !in extra }) } // what is kept for a list never disappears, and says nothing about the chat
+            if (p.group == null) with(e.chats) { again(chat, timer.takeIf { kind == MessageKind.TEXT && Memory.MARK !in extra && Play.MARK !in extra && WorldCard.STAYS !in extra }) } // what is kept for a list never disappears, and says nothing about the chat
             val here = e.shows(chat)
             // Written on this person's other phone while the news that only admins write was on its way: nobody shows it, so it is not called sent here either.
             val aside = mine && p.group != null && p.body.new && chat(chat)?.let { with(e.chats) { silenced(it, from, ts) } } == true
@@ -197,8 +199,9 @@ internal class Inbox(private val e: Engine) {
                 // The numbers of a walk belong to its one picture; without it, or with impossible ones, there are none.
                 val walk = b.walk?.takeIf { b.files.singleOrNull()?.let { f -> f.kind == FileKind.IMAGE && !f.once } == true }?.safe(e.now())
                 val play = if (p.group == null && chat != m.id) b.play?.safe() else null
-                val extra = Extra(b.mentions, link, walk, b.memory?.safe(e.now()), play, b.world?.safe()).let { if (it.bare) "" else json.encodeToString(Extra.serializer(), it) }
-                if (insert(MessageKind.TEXT, play?.words ?: b.text.removeSuffix(Play.OVER), extra, b.reply?.let { q -> if (q.thumb.isNotEmpty() && files(q.id).any { it.once }) q.copy(thumb = "") else q }.text(), b.timer, b.forwarded, mention)) {
+                val world = b.world?.safe()?.takeIf { it.kind != WorldCard.THREAD || it.seed == p.id } // a countdown has the name of its message
+                val extra = Extra(b.mentions, link, walk, b.memory?.safe(e.now()), play, world).let { if (it.bare) "" else json.encodeToString(Extra.serializer(), it) }
+                if (insert(MessageKind.TEXT, play?.words ?: world?.takeIf { it.kind == WorldCard.THREAD }?.threadWords ?: b.text.removeSuffix(Play.OVER), extra, b.reply?.let { q -> if (q.thumb.isNotEmpty() && files(q.id).any { it.once }) q.copy(thumb = "") else q }.text(), b.timer, b.forwarded, mention)) {
                     if (p.group == null && b.memory != null) with(e.sos) { came(chat, mine, b.memory, p.id, b.text, ts) }
                     if (play != null) with(e.plays) { filed(chat, p.id, mine, play, ts) } else b.files.take(MAX_FILES).forEach { f ->
                         val id = add(f.row(p.id).let { if (Straight.marked(it.blob)) it.copy(blob = Straight.mark(from, device)) else it })
@@ -206,7 +209,7 @@ internal class Inbox(private val e: Engine) {
                     }
                 }
             }
-            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT && it.play() == null && (it.chat == e.need().id || ts - it.at <= Chats.EDIT_TIME + 60_000) && it.edited != ts }?.let { x -> // the time of sending counts, not of arriving
+            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT && it.play() == null && it.thread() == null && (it.chat == e.need().id || ts - it.at <= Chats.EDIT_TIME + 60_000) && it.edited != ts }?.let { x -> // the time of sending counts, not of arriving
                 add(OldText(message = x.guid, body = x.body, at = maxOf(x.edited, x.at)))
                 val old = if (x.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), x.extra)
                 update(x.copy(body = b.text, edited = ts, extra = old.edited(b.text, b.mentions)))
@@ -215,7 +218,7 @@ internal class Inbox(private val e: Engine) {
             is Delete -> message(b.target)?.takeIf { it.chat == chat && (it.sender == from || member(chat, from)?.admin == true) }?.let {
                 with(e.chats) { tombstone(it) }
                 after { e.emit(Event.Quiet(chat)) }
-            } ?: story(b.target)?.takeIf { it.who == from }?.let { with(e.chats) { eraseStory(it.guid) } }
+            } ?: story(b.target)?.takeIf { it.who == from }?.let { with(e.chats) { eraseStory(it.guid) } } ?: with(e.threads) { deleted(chat, from, b.target) }
             is OnceOpened -> message(b.target)?.takeIf { it.chat == chat }?.let { x ->
                 // On the sender's phone it reads "Opened"; on another phone of the one who looked, it goes there too.
                 files(x.guid).filter { it.once && !it.opened }.forEach { f ->
@@ -313,6 +316,7 @@ internal class Inbox(private val e: Engine) {
             is OldFaces -> if (p.group == null && !mine) with(e.faces) { came(from, b) }
             is ListenSign -> if (p.group == null) with(e.listens) { came(chat, mine, device, b) }
             is ChainMove -> if (p.group == null) with(e.plays) { came(chat, mine, b) }
+            is ThreadState, is ThreadPart, is ThreadKey, is ThreadMark, is ThreadAnswer, is ThreadAsk -> with(e.threads) { came(chat, from, p.id, b, ts) }
             is SharedAsk -> with(e.together) { asked(chat, from) }
             is ListEntry -> if (list(b.list)?.chat == chat) {
                 val old = item(b.item)
@@ -537,4 +541,5 @@ internal val Content.new get() = this is Text || this is Place || this is Person
     this is ListState || this is WakeState || this is Typing
 /** It only changes something that is there already: where that is gone, nothing begins with it. */
 internal val Content.touches get() = this is EditText || this is Delete || this is OnceOpened || this is Heard || this is Pin || this is React || this is Receipts || this is Typing ||
-    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is WakeMark || this is NearSign || this is ListenSign || this is ChainMove || this is ListEntry || this is NoteState || this is SharedAsk
+    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is WakeMark || this is NearSign || this is ListenSign || this is ChainMove || this is ListEntry || this is NoteState || this is SharedAsk ||
+    this is ThreadState || this is ThreadPart || this is ThreadKey || this is ThreadMark || this is ThreadAnswer || this is ThreadAsk

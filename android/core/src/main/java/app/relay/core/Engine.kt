@@ -188,6 +188,8 @@ class Engine(
     /** The rooms in which two people hear the same music. */
     val listens = Listens(this)
     val plays = Plays(this)
+    /** Countdowns with a knot for each day. */
+    val threads = Threads(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)
@@ -453,6 +455,7 @@ class Engine(
         media.tell()
         attempt { account.syncDevices() }
         straight.look()
+        threads.catchUp()
         media.catchUp() // now that this person's other phones are known, which may have a file
         attempt { topUpKeys() }
         attempt { account.syncAccount() }
@@ -586,6 +589,7 @@ class Engine(
         val files = if (row.wire != row.guid && !row.shows || tx { sent(row.wire) != null }) emptyList() else when (val b = packet.body) { // sent again, or to somebody who was held back
             is Text -> b.files.map { it.blob }
             is StoryPost -> listOfNotNull(b.file?.blob)
+            is ThreadPart -> listOfNotNull(b.file?.blob)
             else -> emptyList()
         }.filter { it.isNotEmpty() }
         // Written before this phone heard that only admins write now: everybody would leave it aside, so it is said instead.
@@ -598,6 +602,7 @@ class Engine(
         tx {
             val first = sent(row.wire) == null
             put(Sent(row.wire, row.guid, row.packet, row.targets, row.chat, now()))
+            if (packet.body is ThreadPart) after { upkeep() } // its day may have come while its photo was on the way
             if (row.chat != null || need().id in to) with(account) { missed(need().id, need().device, ts, row.wire, if (row.chat != null) packet.copy(chat = row.chat) else packet) }
             (packet.body as? GroupState)?.let { b -> packet.group?.let { with(chats) { reached(it, b, ts) } } }
             val lost = pushed.gone.filter { it != need().id }
@@ -793,7 +798,8 @@ class Engine(
                     undelivered(t - UNDELIVERED).forEach { g -> message(g)?.let { update(it.copy(state = SendState.FAILED)); because(g, WHY_UNDELIVERED); refresh(it.chat) } }
                     if (me.value != null) with(finder) { tick(t) }
                     if (me.value != null) with(together) { askOnce() }
-                    listOfNotNull(nextExpiry(), nextStoryEnd(), nextRoomEnd(), nextLater()).minOrNull() ?: Long.MAX_VALUE
+                    with(threads) { tick(t) }
+                    listOfNotNull(with(threads) { nextAt(t) }, nextExpiry(), nextStoryEnd(), nextRoomEnd(), nextLater()).minOrNull() ?: Long.MAX_VALUE
                 })
                 media.sweep()
             } catch (e: CancellationException) {

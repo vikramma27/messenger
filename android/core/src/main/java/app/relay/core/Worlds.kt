@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
         const val GRAVITY = "gravity"; const val GARDEN = "garden"; const val ATLAS = "atlas"; const val THREAD = "thread"
         val KINDS = setOf(GRAVITY, GARDEN, ATLAS, THREAD)
         const val TITLE = 80; const val SEED = 6_000
-        /** So it stands in what a message carries. */ const val MARK = "\"world\":{"
+        /** So it stands in what a message carries. */ const val MARK = "\"world\":{"; /** A countdown stays where messages disappear, and says nothing about its chat. */ internal const val STAYS = "\"world\":{\"kind\":\"thread\""
     }
 }
 fun Message.world(): WorldCard? = if (kind != MessageKind.TEXT || WorldCard.MARK !in extra) null else runCatching { json.decodeFromString(Extra.serializer(), extra).world }.getOrNull()
