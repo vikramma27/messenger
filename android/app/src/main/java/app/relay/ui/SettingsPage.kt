@@ -361,6 +361,7 @@ private fun DeliveryPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     }
     Say(if (google) "Google only wakes this phone. The app then fetches everything itself from the service: Google never gets a message, a name or a number."
         else "This app uses no push service of any company now. That keeps who writes to whom, and when, between you and the service.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+    MakerHelp()
 }
 
 @Composable

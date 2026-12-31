@@ -36,7 +36,7 @@ class SightTest {
     private fun sound() { assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked()) }
 
     @Test fun forAllAndForOne() {
-        go(Page.Settings("privacy")); rule.see("My contacts."); rule.tap("Online and last seen"); rule.see("Something else for single people"); rule.shot("points-5-all"); sound()
+        go(Page.Settings("privacy")); rule.see("My contacts."); rule.tap("Online and last seen"); rule.see("SOMETHING ELSE FOR SINGLE PEOPLE"); rule.shot("points-5-all"); sound()
         rule.tap("Nobody"); rule.holds("nobody") { !e.settings.value.presence }
         rule.tap("My contacts"); rule.holds("contacts") { e.settings.value.presence }
         rule.tap("Nobody"); rule.holds("nobody again") { !e.settings.value.presence }

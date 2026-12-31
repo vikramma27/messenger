@@ -38,3 +38,16 @@
 | From whom one hides it | one does not see theirs, in the chat and on their page | `SightTest.onTheirPage` |
 | Chosen, turned round and taken back by touch | the exceptions stand in the settings and on the page of the person alike | `SightTest.forAllAndForOne`, `SightTest.onTheirPage` |
 | A narrow phone with large letters; a tablet at night | names, "Never" and the cross stand beside each other | `SightTest.onTheNarrowestPhone`, `SightTest.onATabletAtNight` |
+
+## Phones that stop apps by themselves
+
+The steps were checked on 31 December 2026 against dontkillmyapp.com, the support page of Samsung (Sleeping apps), its page for developers (App management) and the user guides of HMD. The other makers publish no such page that could be read; there the pages have to be proven on the phones themselves.
+
+| Case | What holds | Proof |
+|---|---|---|
+| A sister brand, another spelling, a long company name | the right steps | `MakersTest.eachPhoneIsKnownByItsName` |
+| A phone of another maker | nothing is shown, only Android's own switch | `MakersTest.otherPhonesSeeNothingOfIt` |
+| The maker's page exists | it opens; at Samsung the list of apps that never sleep | `MakersTest.thePageOfTheMakerOpens` |
+| It does not exist in this version, or is locked for other apps | the page of this app opens, and that is said | `MakersTest.withoutThatPageTheOneOfTheAppOpensAndItIsSaid` |
+| No page opens at all | it is said, the way by hand stands there | `MakersTest.withoutAnyPageNothingBreaks` |
+| A narrow phone with the largest letters; a tablet at night | every step can be read | `MakersTest.onTheNarrowestPhone`, `MakersTest.onATabletAtNight` |

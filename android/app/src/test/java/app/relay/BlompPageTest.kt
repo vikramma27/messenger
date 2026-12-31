@@ -38,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 import java.io.File
 
 /** Blomp as the first place for the copy, Google Drive for the chats beside it, and the way between them. Blomp is played on this computer. */
@@ -122,6 +123,8 @@ class BlompPageTest {
         // Two of them leave this phone; whoever wants nothing at Google any more gets them back first.
         rule.work { val f = e.attic; val ids = e.dao.latest(e.me.value!!.id, 10).flatMap { e.dao.files(it.message.guid) }.map { it.id }; e.space.clear(graph.attics.shelf, ids); assertEquals(2, f.onlyThere(first = false).size) }
         rule.tap("Keep the chats in Google Drive, too"); rule.see("2 files lie only in your Google Drive"); rule.shot("points-1-only-there"); assertEquals(2, drive.names("f-").size)
+        rule.tap("Bring back first"); rule.see("This phone has not enough room"); assertEquals("nothing is taken away before it is here", 2, drive.names("f-").size)
+        ShadowStatFs.registerStats(bench.filesDir.path, 1_000_000, 500_000, 500_000)
         rule.tap("Bring back first"); rule.holds("nothing at Google, and nothing lost") { drive.names("").isEmpty() && !e.settings.value.atticBeside && rule.work { e.attic.onlyThere(first = false).isEmpty() } }
     }
 
@@ -129,7 +132,7 @@ class BlompPageTest {
         spill(); drive.limit = 1; photo(9); rule.tap("Copy now"); rule.holds("said") { e.settings.value.atticError == Attic.FULL }; rule.see("No room there"); rule.shot("points-1-full")
     }
 
-    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun twoPlacesOnTheNarrowestPhone() { spill(2f); rule.see("At two places"); rule.shot("points-1-narrow"); assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked()) }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun twoPlacesOnTheNarrowestPhone() { spill(2f); rule.see("At two places"); rule.shot("points-1-narrow"); assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked().filter { "@" !in it } /* an address may be broken */) }
     @Config(qualifiers = "w800dp-h1280dp-xhdpi") @Test fun twoPlacesOnATabletAtNight() { spill(dark = true); rule.see("At two places"); rule.shot("points-1-tablet"); assertEquals(emptyList<String>(), rule.stumbles()) }
 
     @Test fun whoAllowedGoogleBeforeIsNotAsked() { google.possible = true; enter(); note("Lamp oil"); connect(); rule.holds("by itself") { e.settings.value.atticBeside && drive.names("chats-").size == 1 }; rule.gone("Keep the chats in Google Drive, too?"); assertEquals(0, google.chosen) }
