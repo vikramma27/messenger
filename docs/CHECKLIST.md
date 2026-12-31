@@ -190,6 +190,8 @@ Done once by the Maintainer, each described in [DEPLOYMENT_GUIDE](DEPLOYMENT_GUI
 - The service address cannot be changed in the app.
 - The live service is backed up once a day. If Cloudflare loses its storage, what was registered after the last backup is gone; the chats on the phones stay.
 - The copy in Google Drive has never met a real Google account.
+- Opening a game inside a video call can stand still for up to about ten seconds on the virtual phones, which have no graphics chip; Android then sometimes says that the app does not respond. Measured alike in 1.7.2, 1.8.1 and 1.9.0 (`scripts/device/two.py`, `stalls`). Not measured on a real phone.
+- Android 8.0 itself can end an app whose window closes in the moment a screen reader is switched on; Google mended that in 8.1.
 - Nothing was seen on a real phone. The real service was checked with two pretend phones (`cloud/test/probe.ts`), not under load.
 
 ## Limits that stay
@@ -238,3 +240,19 @@ The engine and app tests run the real Android client (Robolectric) against the r
 | Crash log | empty |
 
 Found and fixed in these runs, each with a test where one is possible: calls answered from Android's own button, a lost camera, a moved clock, search that opened the wrong place, long press inside a message, permissions after a restore, messages that never disappeared or kept the wrong time when a receipt overtook the service's answer, the place page that was blocked while looking for the position, games against the app that went on without the person, and a black clock on the coloured top of a call. The last two were fixed after the emulator run: tests cover them, the emulator has not shown them again.
+
+### Version 1.9.0 on virtual phones
+
+31 December 2026, GitHub's machines, against the live service. Where two phones are named, two virtual phones ran beside each other.
+
+| What | Android | Result |
+|---|---|---|
+| The app updates itself, by hand and by itself | 8.0, 10, 14, 15 | ok; by itself seen on 14 and 15, on 8.0 and 10 Android wants one touch |
+| 1.8.1 replaced by 1.9.0 | 14 | chats and all permissions kept, the app runs again without being opened |
+| Listening room, two phones | 8.0, 10, 14, 15 | play, pause, back to the beginning and the app in the background: both together, to about a second as far as two screens can be compared |
+| Captions, two phones | 15 | 22 of 37 different spoken words, then "this phone does not keep up": the machine is too slow |
+| Silent SOS, support, patches, status, guess, word chain | 8.0, 10, 14, 15, not each on each | ok |
+| Camera and microphone before, in and after calls, two phones | 15 | never on when they should not be, asked of Android 26 times |
+| Game in a video call, two phones | 14, 15, 16 | works, with the stalls named under Known faults |
+| Homeward and Shades for two | 14 | ok; Shades to its end |
+| Keyboard on every page with a field | 15 | the field stays in sight |
