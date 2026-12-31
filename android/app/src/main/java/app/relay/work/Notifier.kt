@@ -302,12 +302,12 @@ class Notifier(private val graph: Graph) {
     }
 
     /**
-     * The chat was hidden while other notes of it stood there: from now on each says only what it is, as on a locked screen, without a sound, and leads home.
+     * The chat was hidden while other notes of it stood there: from now on each that names somebody says only what it is, as on a locked screen, without a sound, and leads home.
      * An SOS stays one, without the name.
      */
     private suspend fun bare(e: Engine, chat: String) {
         for (x in runCatching { system.activeNotifications.toList() }.getOrDefault(emptyList())) {
-            val tag = x.tag ?: continue; if (x.id != MESSAGE) continue
+            val tag = x.tag ?: continue; if (x.id != MESSAGE || x.notification.extras.getBoolean(NAMELESS)) continue
             val of = when {
                 tag.startsWith("n-") -> tag.endsWith("-$chat")
                 tag.startsWith("w-") -> e.tx { wake(tag.drop(2)) }?.chat == chat
@@ -405,7 +405,7 @@ class Notifier(private val graph: Graph) {
         if (who == null || row == null) return
         val nameless = row.locked || s.preview == Preview.NOTHING
         val (title, text) = words(if (nameless) "Your contact" else who.shown)
-        show("n-$what-$chat", base(QUIET, title, if (nameless) "" else text, open = if (row.locked) "home" else "$page/$chat$id", shown = locked, sign = sign).apply { if (!nameless) like(e, who.id, who.avatar) })
+        show("n-$what-$chat", base(QUIET, title, if (nameless) "" else text, open = if (row.locked) "home" else "$page/$chat$id", shown = locked, sign = sign).apply { if (nameless) extras.putBoolean(NAMELESS, true) else like(e, who.id, who.avatar) })
         if (!row.locked && e.tx { chat(chat) }?.locked == true) bare(e, chat) // hidden while this was made up
     }
 
@@ -414,8 +414,9 @@ class Notifier(private val graph: Graph) {
         val s = e.settings.value; if (!s.notify) return
         val (w, who, hidden) = e.tx { val w = wake(id); Triple(w, w?.let { contact(it.sleeper)?.shown }, w?.let { chat(it.chat)?.locked } == true) }
         if (w == null || w.gone || w.maker == w.sleeper) return
-        val name = if (hidden || s.preview == Preview.NOTHING) "Your contact" else who ?: "Your contact"
-        show("w-$id", base(REMIND, wokenTitle(w, name), wokenNote(app, w), open = if (hidden) "home" else "wake/${w.chat}/$id", shown = "Wake-up", sign = R.drawable.ic_alarm))
+        val nameless = hidden || s.preview == Preview.NOTHING; val name = if (nameless) "Your contact" else who ?: "Your contact"
+        show("w-$id", base(REMIND, wokenTitle(w, name), wokenNote(app, w), open = if (hidden) "home" else "wake/${w.chat}/$id", shown = "Wake-up", sign = R.drawable.ic_alarm).apply { if (nameless) extras.putBoolean(NAMELESS, true) })
+        if (!hidden && e.tx { chat(w.chat) }?.locked == true) bare(e, w.chat)
     }
 
     private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.shows(chat) || graph.calls.telling == chat // also over a game table, and on the page of a call
@@ -901,6 +902,8 @@ class Notifier(private val graph: Graph) {
         const val MISSED = "missed"; const val REMIND = "remind"; const val CONNECTION = "connection"
         const val MESSAGE = 1; const val LINK = 2; const val CALL = 3; const val PLACE = 4; const val MODEL = 5
         const val REPLY = "reply"; const val READ = "read"
+        /** In a note that says already "Your contact": hiding the chat has nothing to take from it. */
+        private const val NAMELESS = "app.relay.nameless"
         /** The group of all chats' notifications, its summary, and what each chat tells the summary. */
         /** A picture in a notification is at most this wide and this high, in dp: with it Android has room for four lines of words. */
         private const val WIDE = 240f
