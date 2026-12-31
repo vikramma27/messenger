@@ -49,7 +49,7 @@ class SkyTest {
         }
     }
     @Test fun whoBecomesWhat() {
-        fun meet(a: Int, m: Double, b: Int, o: Double): Sky { val s = Sky(); s.add(a, m, 0.0, 0.0, 0.0, 0.0, 0); s.add(b, o, 3.0, 0.0, 0.0, 0.0, 1); return s.run(1) }
+        fun meet(a: Int, m: Double, b: Int, o: Double): Sky { val s = Sky(); s.add(a, m, 0.0, 0.0, 0.0, 0.0, 0); s.add(b, o, 25.0, 0.0, 0.0, 0.0, 1); return s.run(1) }
         meet(SkyKind.PLANET, 5e5, SkyKind.PLANET, 4e5).let { assertEquals(1, it.n); assertEquals("so heavy that it shines", SkyKind.STAR, it.kind[0]); assertEquals(Sky.TURNS, it.what[1]) }
         assertEquals("a comet is swallowed", SkyKind.STAR, meet(SkyKind.STAR, 4e6, SkyKind.COMET, 20.0).kind[0])
         assertEquals("a hole stays one", SkyKind.HOLE, meet(SkyKind.STAR, 9e6, SkyKind.HOLE, 5e6).kind[0])
