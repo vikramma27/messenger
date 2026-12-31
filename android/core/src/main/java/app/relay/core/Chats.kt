@@ -101,6 +101,7 @@ class Chats internal constructor(private val e: Engine) {
         if (m?.mine == true) unfelt(m)
         forget(guid)
         dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid); dropKv(HEARD + guid); dropTracesOfMessage(guid)
+        with(e.plays) { drop(m) }
         unremind(guid)
     }
 
@@ -116,6 +117,7 @@ class Chats internal constructor(private val e: Engine) {
         forget(m.guid, m.mine)
         if (m.mine) unfelt(m)
         dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid); dropKv(HEARD + m.guid); dropTracesOfMessage(m.guid)
+        with(e.plays) { drop(m) }
         update(m.copy(body = "", extra = "", reply = "", deleted = true, starred = false, pinned = 0, pinUntil = 0, read = true, kind = MessageKind.TEXT))
         unremind(m.guid)
         refresh(m.chat)
@@ -130,7 +132,7 @@ class Chats internal constructor(private val e: Engine) {
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         dropTracesOf(id)
         if (whole) {
-            with(e.wakes) { leave(id) }; with(e.nears) { leave(id) }; with(e.sos) { leave(id) }; with(e.listens) { forgetRoom(id) }
+            with(e.wakes) { leave(id) }; with(e.nears) { leave(id) }; with(e.sos) { leave(id) }; with(e.listens) { forgetRoom(id) }; with(e.plays) { leave(id) }
             dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id); dropKvStarting("$OLD$id/")
             after { e.emit(Event.Planned) }
             dropChat(id)
@@ -173,16 +175,16 @@ class Chats internal constructor(private val e: Engine) {
 
     /** Read again: a message that was deleted or ran out while the answer was being written is not quoted any more. */
     // A status is no message: it is quoted as it was.
-    private fun Tx.quote(was: Message?) = was?.let { w -> message(w.guid)?.takeIf { !it.deleted } ?: w.takeIf { message(w.guid) == null && story(w.guid) != null } }?.let { val f = files(it.guid).firstOrNull(); Quote(it.guid, it.sender, it.body.take(140), f?.kind ?: -1, f?.takeIf { x -> !x.once && (x.kind == FileKind.IMAGE || x.kind == FileKind.VIDEO) }?.thumb?.b64().orEmpty(), story(it.guid) != null) }
+    private fun Tx.quote(was: Message?) = was?.let { w -> message(w.guid)?.takeIf { !it.deleted } ?: w.takeIf { message(w.guid) == null && story(w.guid) != null } }?.let { val f = if (it.play() != null) null else files(it.guid).firstOrNull(); Quote(it.guid, it.sender, it.body.take(140), f?.kind ?: -1, f?.takeIf { x -> !x.once && (x.kind == FileKind.IMAGE || x.kind == FileKind.VIDEO) }?.thumb?.b64().orEmpty(), story(it.guid) != null) }
     private fun Extra.text() = if (bare) "" else json.encodeToString(Extra.serializer(), this)
 
     /** The attachments are in the database already. */
-    private fun Tx.deliver(c: Chat, guid: String, text: String, files: List<FileRow>, quote: Quote?, extra: Extra, forwarded: Int = 0) {
-        val timer = if (extra.memory?.greets() == false) 0 else c.timer // the journal of a list stays, also where messages disappear
+    internal fun Tx.deliver(c: Chat, guid: String, text: String, files: List<FileRow>, quote: Quote?, extra: Extra, forwarded: Int = 0) {
+        val timer = if (extra.stays) 0 else c.timer // the journal of a list stays, also where messages disappear
         show(c, guid, MessageKind.TEXT, text, extra.text(), quote.text(), forwarded, timer)
         if (c.kind == ChatKind.DIRECT) with(e.nears) { spoke(c.id, true) }
         val local = c.kind == ChatKind.SELF && devices(e.need().id).isEmpty() // a note to oneself on the only phone goes nowhere
-        say(c, Text(text, files.map { it.ref() }, quote, extra.mentions, extra.link, forwarded, timer, walk = extra.walk, memory = extra.memory), guid, shows = true, ready = files.isEmpty() || local)
+        say(c, Text(text, files.map { it.ref() }, quote, extra.mentions, extra.link, forwarded, timer, walk = extra.walk, memory = extra.memory, play = extra.play), guid, shows = true, ready = files.isEmpty() || local)
         if (files.isNotEmpty()) after { e.media.resume() }
     }
 
@@ -280,7 +282,7 @@ class Chats internal constructor(private val e: Engine) {
             files.forEach { update(it.copy(blob = "")) } // what the service kept is gone after its days: up again
             val x = if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra)
             val q = if (m.reply.isEmpty()) null else json.decodeFromString(Quote.serializer(), m.reply)
-            say(c, Text(m.body, files.map { it.copy(blob = "").ref() }, q, x.mentions, x.link, m.forwarded, if (x.memory?.greets() == false) 0 else c.timer, walk = x.walk, memory = x.memory), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
+            say(c, Text(m.body, files.map { it.copy(blob = "").ref() }, q, x.mentions, x.link, m.forwarded, if (x.stays) 0 else c.timer, walk = x.walk, memory = x.memory, play = x.play), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
         } else {
             // A place, a poll, a card, a date, a game: what is shown is what was sent. Of a list, what it is now; its lines went by themselves.
             val b = if (m.kind == MessageKind.LIST) list(m.extra)?.let { ListState(it.id, it.title, it.at, it.gone, it.kind) } else if (m.kind == MessageKind.WAKE) wake(m.extra)?.let { w -> with(e.wakes) { w.state() } } else runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull()
@@ -309,7 +311,7 @@ class Chats internal constructor(private val e: Engine) {
     suspend fun edit(m: Message, text: String, mentions: List<Mention> = emptyList()) = e.tx {
         // Said, never silent: the composer gives the words back when this fails.
         val now = message(m.guid)?.takeIf { !it.deleted } ?: error("gone")
-        if (!now.mine || now.kind != MessageKind.TEXT || now.body == text) return@tx
+        if (!now.mine || now.kind != MessageKind.TEXT || now.body == text || now.play() != null) return@tx // a question that is sealed stays as it was asked
         require(text.isNotBlank()) { "empty" }
         require(text.length <= MAX_TEXT) { "too_long" }
         check(mayEdit(now)) { "too_late" }
@@ -445,7 +447,7 @@ class Chats internal constructor(private val e: Engine) {
     suspend fun forward(all: List<Message>, to: List<String>, words: String = "", getting: (Int) -> Unit = {}): Forwarded {
         val list = e.tx { all.mapNotNull { message(it.guid) } }.filter { !it.deleted }.sortedBy { it.at } // as they are now: deleted or run out meanwhile, they stay here
         // first everything that has to come from elsewhere, once for all chats
-        val wanted = e.tx { list.filter { it.kind == MessageKind.TEXT }.flatMap { files(it.guid) } }.filter { !it.once && it.state != FileState.READY }
+        val wanted = e.tx { list.filter { it.kind == MessageKind.TEXT && it.play() == null }.flatMap { files(it.guid) } }.filter { !it.once && it.state != FileState.READY }
         val lost = HashMap<Int, Int>()
         var left = wanted.size
         if (left > 0) getting(left)
@@ -458,7 +460,7 @@ class Chats internal constructor(private val e: Engine) {
             getting(--left)
         }
         // Each chat gets copies of its own. Without room for all of them nothing goes, rather than to some of the chats.
-        val copies = e.tx { list.filter { it.kind == MessageKind.TEXT }.flatMap { files(it.guid) } }.filter { it.state == FileState.READY && !it.once }.sumOf { it.size } * to.size
+        val copies = e.tx { list.filter { it.kind == MessageKind.TEXT && it.play() == null }.flatMap { files(it.guid) } }.filter { it.state == FileState.READY && !it.once }.sumOf { it.size } * to.size
         if (copies > 0 && copies > e.straight.room()) throw java.io.IOException("no_space")
         var sent = 0
         var empty = 0
@@ -469,6 +471,7 @@ class Chats internal constructor(private val e: Engine) {
             if (m.kind == MessageKind.CARD) { sendCard(chat, json.decodeFromString(Content.serializer(), m.extra) as PersonCard); sent++; continue }
             if (m.kind == MessageKind.POLL) { val p = json.decodeFromString(Content.serializer(), m.extra) as Poll; sendPoll(chat, p.copy(closed = false, until = if (p.over(e.now())) 0 else p.until)); sent++; continue } // the question anew: who chose what stays where it was asked
             if (m.kind != MessageKind.TEXT) continue
+            if (m.play() != null) { send(chat, m.body, forwarded = m.forwarded + 1); sent++; continue } // only what was asked: neither the answer nor its photo
             val files = e.tx { files(m.guid) }.filter { it.state == FileState.READY && !it.once }.map { e.media.copy(it) }
             if (m.body.isBlank() && files.isEmpty()) { if (chat == to.first()) empty++; continue }
             val link = m.extra.ifEmpty { null }?.let { json.decodeFromString(Extra.serializer(), it).link }

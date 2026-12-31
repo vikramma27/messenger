@@ -253,6 +253,11 @@ fun NearPage(chat: String) {
                     Line(); Item("Your words", listOf(true, false).joinToString(" · ") { m -> (if (m) b.wordsMorning else b.wordsNight).ifEmpty { greetingWords(m, s.aiLanguage) } }, R.drawable.ic_edit) { asks = "words" }
                 }
             }
+            Section("Whenever there is time")
+            Card {
+                Item("Guess what I am doing", "Three choices, one is true, and one guess", R.drawable.ic_help) { nav.go(Page.Guess(chat)) }
+                Line(); Item("Word chain", "One word each, on one thread", R.drawable.ic_link) { nav.go(Page.NewChain(chat)) }
+            }
             Section("A good time to call")
             Card { val (t, n) = suitsWords(b, LocalDate.now().toEpochDay()) { minuteWords(c, it) }; Item(t, n, R.drawable.ic_call) }
             Section("Thank-you patches")

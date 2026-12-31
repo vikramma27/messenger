@@ -12,6 +12,7 @@ from common import ROOT, text, tracked
 MADE_BY = {
     "scripts/sounds.py": ("android/app/src/main/res/raw/", r'^\s*"(\w+)":', ("{}.ogg",)),
     "scripts/voices.py": ("android/app/src/main/res/raw/", r'"(\w+)": \w+[,}]', ("v_{}.ogg", "r_{}.ogg")),
+    "scripts/words/make.py": ("android/app/src/main/assets/", r"assets/(words)\.txt", ("{}.txt",)),
     "scripts/licences.py": ("android/app/src/main/assets/", r"(licences)\.txt", ("{}.txt",)),
 }
 # file -> words that must stand in scripts/licence-notes.txt for it

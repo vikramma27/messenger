@@ -187,6 +187,7 @@ class Engine(
     val sos = Soses(this)
     /** The rooms in which two people hear the same music. */
     val listens = Listens(this)
+    val plays = Plays(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)

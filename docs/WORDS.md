@@ -13,6 +13,8 @@ Each word is in one of three states:
 - **Shut**: never drawn, whatever happens. Most shut words may still be guessed.
 
 The words lie at the service only (`cloud/src/games/wordlist.ts`). A new word reaches everybody without a new app.
+The app has a copy of what may be written (`android/app/src/main/assets/words.txt`, made by the same script): the word chain between two people
+takes its English words and its hints from there, without the service.
 
 ## How the stock is made
 
