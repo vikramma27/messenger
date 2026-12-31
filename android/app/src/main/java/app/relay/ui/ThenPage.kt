@@ -62,7 +62,7 @@ internal const val FACES_HONEST = "When you turn this off, they are deleted on p
 
 private const val THREADS = 22
 
-private fun untilWords(at: Long) = "until ${day(at).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }}"
+private fun keptUntil(at: Long) = "until ${day(at).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }}"
 
 /**
  * How far each thread of the new picture has come at [share]. First every thread goes over one and under one, so that half way the two pictures
@@ -150,7 +150,7 @@ private fun Pictures(who: String?, name: String, now: String?, b: FaceBook) {
         Type.body, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), Ui.c.text2)
     val then = old.find { it.hash == picked } ?: old.last()
     val other = now ?: old.firstOrNull { it.hash != then.hash }?.ref
-    val until = untilWords(then.until); val newer = if (now != null) "of today" else old.firstOrNull { it.hash != then.hash }?.let { untilWords(it.until) }.orEmpty()
+    val until = keptUntil(then.until); val newer = if (now != null) "of today" else old.firstOrNull { it.hash != then.hash }?.let { keptUntil(it.until) }.orEmpty()
     if (other == null) Alone(then, until) else Both(then.ref, other, until, newer)
     if (old.size > 1) Strip(old, then) { picked = it.hash }
     Button("Delete the picture $until", Modifier.padding(horizontal = 16.dp).fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_delete) { drop = true }
@@ -190,6 +190,6 @@ private fun Strip(old: List<OldFace>, at: OldFace, onPick: (OldFace) -> Unit) = 
     old.forEachIndexed { i, x -> androidx.compose.runtime.key(x.hash) {
         val on = x.hash == at.hash; val image = picture(x.ref, 256)
         Box(Modifier.size(68.dp).clip(Shape.s).background(Ui.c.surface2).then(if (on) Modifier.border(3.dp, Ui.dye.solid, Shape.s) else Modifier).selectable(on, role = Role.RadioButton) { onPick(x) }
-            .semantics { contentDescription = "Old picture ${i + 1} of ${old.size}, ${untilWords(x.until)}" }, Alignment.Center) { if (image != null) Image(image, null, Modifier.fillMaxSize().padding(if (on) 5.dp else 0.dp).clip(Shape.s), contentScale = ContentScale.Crop) }
+            .semantics { contentDescription = "Old picture ${i + 1} of ${old.size}, ${keptUntil(x.until)}" }, Alignment.Center) { if (image != null) Image(image, null, Modifier.fillMaxSize().padding(if (on) 5.dp else 0.dp).clip(Shape.s), contentScale = ContentScale.Crop) }
     } }
 }
