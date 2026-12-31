@@ -565,6 +565,7 @@ if __name__ == '__main__':
         if 'film' in wanted: A = e2e.A = e2e.ID + '.debug'; e2e.REL = e2e.DBG
     if 'read' in wanted: # captions: somebody really speaks before the second phone
         import record, captions; captions.sounds(); read = captions.read
+    if 'music' in wanted: import spool; music = spool.music
     def step(name, f):
         t = time.time(); print('==', name, flush=True)
         try: f(); print('   ok', round(time.time() - t), 's', flush=True); return True

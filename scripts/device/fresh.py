@@ -24,24 +24,28 @@ def sos():
     settings('Silent SOS'); tap('I am safe'); time.sleep(1.2); shot('fresh-sos-9-safe'); n = [x for x in nodes() if (x[1] or '') == 'I am safe']; touch(n[-1][3]) if n else tapif('Yes'); time.sleep(3)
     home(B); tap('Local User', exact=True); see('safe', 60); shot('fresh-sos-10-over')
 
-def tone():
-    """A sound file of forty seconds for the phone, made here: one hum that changes its height every second."""
+def tone(long=40):
+    """A sound file of [long] seconds for the phone, made here: one hum that changes its height every second."""
     import math, os, struct, wave
     p = emu.OUT + 'hum.wav'; w = wave.open(p, 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
-    w.writeframes(b''.join(struct.pack('<h', int(9000 * math.sin(2 * math.pi * (220 + 40 * (i // 16000 % 8)) * i / 16000))) for i in range(16000 * 40))); w.close()
+    w.writeframes(b''.join(struct.pack('<h', int(9000 * math.sin(2 * math.pi * (220 + 40 * (i // 16000 % 8)) * i / 16000))) for i in range(16000 * long))); w.close()
     adb('push', p, '/sdcard/Download/hum.wav', t=120); os.remove(p)
     for to in ('', ' -n com.android.providers.media/.MediaScannerReceiver'): sh(f'am broadcast{to} -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/hum.wav', ok=False)
     sh('content call --uri content://media --method scan_volume --arg external_primary', ok=False, t=120); time.sleep(3)
 
-def room():
-    """One opens it with a file of the phone, the other comes in, and both players run."""
-    tone(); home(A); tap('Contact', exact=True); time.sleep(1.2); tap('More', exact=True); time.sleep(.8); tap('Listening room', exact=True); time.sleep(1.5); shot('fresh-room-1-empty'); print(words()[:20])
+def choose():
+    """The song of [tone], through Android's own window for files."""
     tapif('Yes, these are headphones'); tap('Choose music', exact=True); time.sleep(1.2); shot('fresh-room-2-where'); tap('From this phone', exact=True); time.sleep(2.5); shot('fresh-room-2-files')
     if not find('hum.wav'): tapif('Show roots', exact=True); time.sleep(1.5); print('places:', words()[:16]); tapif('Downloads', exact=True); time.sleep(2.5)
-    tap('hum.wav', 25) ; time.sleep(2); shot('fresh-room-3-chosen'); tapif('Send', exact=True); time.sleep(4); shot('fresh-room-4-open'); print('A:', words()[:20])
+    tap('hum.wav', 25); time.sleep(2)
+
+def room():
+    """One opens it with a file of the phone, the other comes in and presses play. On one phone only the app that asked last keeps the sound; two phones: spool.py."""
+    tone(); home(A); tap('Contact', exact=True); time.sleep(1.2); tap('More', exact=True); time.sleep(.8); tap('Listening room', exact=True); time.sleep(1.5); shot('fresh-room-1-empty'); print(words()[:20])
+    choose(); shot('fresh-room-3-chosen'); tapif('Send', exact=True); time.sleep(4); shot('fresh-room-4-open'); print('A:', words()[:20])
     home(B); tap('Local User', exact=True); time.sleep(2); shot('fresh-room-5-invited'); tapif('Look', exact=True); see('Join', 90); tap('Join', exact=True); time.sleep(6); shot('fresh-room-6-joined'); print('B:', words()[:20])
-    playing = lambda: [l.strip()[:160] for l in sh('dumpsys audio', ok=False).splitlines() if 'state:started' in l and ('USAGE_MEDIA' in l or 'usage=1 ' in l)]
-    x = playing(); print('players that run:', x); assert len(x) >= 2, 'not both phones play'
+    from spool import players as playing; tap('Play for both', exact=True)
+    until('a player runs', playing, 20); print('players that run:', playing())
     tap('Leave the room'); time.sleep(3); shot('fresh-room-7-left'); front(A); time.sleep(2); shot('fresh-room-8-alone'); tapif('Leave the room'); time.sleep(1)
 
 def guess():
