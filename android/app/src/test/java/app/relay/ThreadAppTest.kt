@@ -34,6 +34,8 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
 import app.relay.ui.Page
+import app.relay.ui.Recorder
+import app.relay.ui.Ways
 import app.relay.work.Timers
 import app.relay.worlds.LOOKS
 import app.relay.worlds.firstDay
@@ -148,7 +150,7 @@ class ThreadAppTest {
         val f = rule.work { val part = b.e.threads.of(far, id)!!.knots.getValue(0).part; b.e.tx { files(part) }.single() }; assertEquals(FileKind.VOICE, f.kind); assertEquals(2_500L, f.millis); assertTrue(f.wave.isNotEmpty()); assertTrue(tape.contentEquals(b.e.files.open(f.path!!, f.key).use { it.readBytes() }))
     }
     @Test fun aVoiceIsHeardOnceItsKnotIsOpen() {
-        val id = rule.work { val p = b.e; val id = p.threads.plan(app.phone.id, "Until we leave", 1, listOf(p.now() + 5_000), true, false, false); p.threads.fill(app.phone.id, id, 0, KnotInside(KnotInside.VOICE, "Listen"), file = p.media.prepare(FileKind.VOICE, "audio/ogg", millis = 3_000, wave = app.relay.ui.Recorder.wave(listOf(10, 60, 90, 40))) { it.write(tape) }); p.threads.start(app.phone.id, id); id }
+        val id = rule.work { val p = b.e; val id = p.threads.plan(app.phone.id, "Until we leave", 1, listOf(p.now() + 5_000), true, false, false); p.threads.fill(app.phone.id, id, 0, KnotInside(KnotInside.VOICE, "Listen"), file = p.media.prepare(FileKind.VOICE, "audio/ogg", millis = 3_000, wave = Recorder.wave(listOf(10, 60, 90, 40))) { it.write(tape) }); p.threads.start(app.phone.id, id); id }
         rule.holds("it came") { book(id)?.knots?.size == 1 }; go(Page.Thread(b.id, id)); rule.holds("its day") { state(id, 0) == KnotIs.READY }; rule.tap("Open the knot"); rule.see("Listen"); pictureIsHere(id, 0); rule.tap("Play the voice"); rule.holds("it plays") { FakeSound.all.lastOrNull()?.playing == true }
         val s = FakeSound.all.last().source; val got = ByteArray(tape.size); assertEquals(tape.size.toLong(), s.size); assertEquals(tape.size, s.readAt(0, got, 0, got.size)); assertTrue(tape.contentEquals(got)); rule.see("Pause the voice"); rule.shot("thread-14-plays"); rule.tap("Pause the voice"); rule.holds("it rests") { !FakeSound.all.last().playing }
     }
@@ -171,7 +173,7 @@ class ThreadAppTest {
     }
     @Test fun aChosenPictureStaysWhenThePhoneIsTurned() {
         val id = sheet(); val f = java.io.File(app.cacheDir, "chosen.jpg"); Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFF2F6B58.toInt()) }.let { p -> f.outputStream().use { p.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
-        rule.tap("Picture"); rule.tap("Choose a picture"); if (!app.relay.ui.Ways.refused(rule.activity, app.relay.ui.Ways.PHOTOS)) rule.tap("Use Android's window"); var i: Intent? = null; rule.holds("a picker opens") { i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
+        rule.tap("Picture"); rule.tap("Choose a picture"); if (!Ways.refused(rule.activity, Ways.PHOTOS)) rule.tap("Use Android's window"); var i: Intent? = null; rule.holds("a picker opens") { i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
         rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, Intent().setData(Uri.fromFile(f))) }; rule.see("The picture you chose"); rule.write("A few words", "Green"); turn(); rule.see("The picture you chose"); rule.see("Green"); rule.tap("Tie it in"); rule.holds("tied in") { book(id)?.knots?.get(0)?.file == true }
     }
     @Test fun aRecordedVoiceStaysWhenThePhoneIsTurned() {
