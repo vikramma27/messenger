@@ -58,22 +58,24 @@ private fun named(year: Int) = when { year < -1000 -> year % 500 == 0; year < 10
 
 /**
  * A wide spool, seen from its side and wound with the years: the thumb turns it, and it runs on when it is let go. The marks close up at both ends, as on
- * something round; small knots on it show where there is something to see. [onSide]: the next moment before or after; null while a year is guessed.
+ * something round; small knots on it show where there is something to see. [low]: on a phone that lies on its side the year stands beside the spool, not above it. [onSide]: the next moment before or after; null while a year is guessed.
  */
 @Composable
-internal fun AtlasWheel(d: AtlasDesk, modifier: Modifier = Modifier, onHand: () -> Unit = {}, onSide: ((Boolean) -> Unit)?) {
+internal fun AtlasWheel(d: AtlasDesk, modifier: Modifier = Modifier, low: Boolean = false, onHand: () -> Unit = {}, onSide: ((Boolean) -> Unit)?) {
     val dye = Ui.c.dyes[5]; val c = Ui.c; val feel = haptics(); val still = Ui.still; val here = LocalDensity.current; val dp = here.density
     val ruler = rememberTextMeasurer(0); val names = remember(here.density, here.fontScale) { HashMap<Int, TextLayoutResult>() }; var felt by remember { mutableIntStateOf(Int.MIN_VALUE) }
     fun turn(px: Float) { d.turn(d.place - px / dp); val mark = floor(d.year / AtlasTime.step(d.year.toFloat()).toFloat()).toInt(); if (mark != felt) { if (felt != Int.MIN_VALUE) feel.play(Tap.PICK); felt = mark } }
     val bend = remember(c) { Brush.horizontalGradient(0f to c.scrim.copy(alpha = 0.62f), 0.22f to c.scrim.copy(alpha = 0.12f), 0.5f to dye.onCloth.copy(alpha = 0.10f), 0.78f to c.scrim.copy(alpha = 0.12f), 1f to c.scrim.copy(alpha = 0.62f)) }
     val high = (76 * here.fontScale.coerceIn(1f, 1.4f)).dp
-    Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    val year: @Composable (Modifier) -> Unit = { m ->
+        Row(m.padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (onSide != null) IconBtn(R.drawable.ic_chevron_right, "The moment before", Modifier.rotate(180f)) { onSide(false) }
             Whole(AtlasTime.words(d.year), Type.number.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), Modifier.weight(1f).semantics { contentDescription = "The year: ${AtlasTime.words(d.year)}" })
             if (onSide != null) IconBtn(R.drawable.ic_chevron_right, "The next moment") { onSide(true) }
         }
-        Box(Modifier.fillMaxWidth().height(high).clipToBounds()
+    }
+    val spool: @Composable (Modifier) -> Unit = { m ->
+        Box(m.height(high).clipToBounds()
             .draggable(rememberDraggableState { turn(it) }, Orientation.Horizontal, onDragStarted = { d.hold(); onHand() }, onDragStopped = { v ->
                 if (!still && kotlin.math.abs(v) > 80f) { var last = 0f; AnimationState(0f, v).animateDecay(exponentialDecay(0.9f)) { turn(value - last); last = value; if (d.place <= 0f || d.place >= d.end) cancelAnimation() } }
             })
@@ -104,4 +106,6 @@ internal fun AtlasWheel(d: AtlasDesk, modifier: Modifier = Modifier, onHand: () 
             }
         }
     }
+    if (low) Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { year(Modifier.weight(0.34f)); spool(Modifier.weight(0.66f)) }
+    else Column(modifier.fillMaxWidth()) { year(Modifier.fillMaxWidth()); spool(Modifier.fillMaxWidth()) }
 }

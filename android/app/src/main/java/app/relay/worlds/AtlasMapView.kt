@@ -98,6 +98,8 @@ internal class AtlasDesk(val kept: AtlasKept, private val scope: CoroutineScope,
     var high by mutableFloatStateOf(0f); private set
     /** What lies over the lower part of the map, in pixels: what is looked at stands above it. */
     var covered by mutableFloatStateOf(0f)
+    /** What lies over the right side of the map, in pixels: what is looked at stands to the left of it. */
+    var aside by mutableFloatStateOf(0f)
     var chosen by mutableStateOf<AtlasCard?>(null)
     private var flight: Job? = null
 
@@ -110,7 +112,7 @@ internal class AtlasDesk(val kept: AtlasKept, private val scope: CoroutineScope,
         if (wide <= 0f) return
         span = span.coerceIn(LEAST * max(1f, wide / max(high, 1f)), 360f)
         val halfX = span / 2; val halfY = high / scale / 2
-        x = if (halfX >= 180f) 0f else x.coerceIn(-180f + halfX, 180f - halfX)
+        x = if (halfX >= 180f) 0f else x.coerceIn(-180f + halfX, 180f - halfX + aside / scale)
         val n = AtlasMap.NORTH; val s = AtlasMap.SOUTH + covered / scale; y = if (2 * halfY >= s - n) (n + s) / 2 else y.coerceIn(n + halfY, s - halfY)
     }
     fun hold() { flight?.cancel(); flight = null }
@@ -137,7 +139,7 @@ internal class AtlasDesk(val kept: AtlasKept, private val scope: CoroutineScope,
         fun there(t: Float) {
             val up = sin(t * Math.PI.toFloat()); val far = min(1f, (abs(lon - x0) + abs(my - y0)) / 90f)
             place = p0 + (toPlace - p0) * t; span = (s0 + (near - s0) * t) * (1f + 1.1f * far * up); if (wide > 0f) span = span.coerceAtMost(360f)
-            x = x0 + (lon - x0) * t; y = y0 + (my + covered / 2 / scale - y0) * t; keep()
+            x = x0 + (lon + aside / 2 / scale - x0) * t; y = y0 + (my + covered / 2 / scale - y0) * t; keep()
         }
         if (still || wide <= 0f) { there(1f); return }
         flight = scope.launch { animate(0f, 1f, animationSpec = tween(1150, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { t, _ -> there(t) } }
@@ -185,6 +187,21 @@ private class AtlasLetters(private val ruler: TextMeasurer, private val most: In
     private val realms = HashMap<String, TextLayoutResult>(); private val cards = HashMap<String, TextLayoutResult>()
     fun realm(name: String) = realms.getOrPut(name) { ruler.measure(name, Type.labelSmall, maxLines = 1, softWrap = false) }
     fun card(c: AtlasCard) = cards.getOrPut(c.id) { ruler.measure(c.title, Type.caption, maxLines = 2, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = most)) }
+}
+
+/** Where letters stand already, so that no two lie over each other. Filled anew while drawing, without making anything. */
+private class AtlasRoom {
+    private val box = FloatArray(4 * MOST); var n = 0; private set
+    fun clear() { n = 0 }
+    fun take(x: Float, y: Float, w: Float, h: Float) { if (n == MOST) return; box[4 * n] = x; box[4 * n + 1] = y; box[4 * n + 2] = x + w; box[4 * n + 3] = y + h; n++ }
+    /** [own]: the knot these letters belong to, or -1. */
+    fun free(x: Float, y: Float, w: Int, h: Int, seen: AtlasSeen, own: Int, dp: Float): Boolean {
+        if (n == MOST) return false
+        for (j in 0 until n) if (x < box[4 * j + 2] && x + w > box[4 * j] && y < box[4 * j + 3] && y + h > box[4 * j + 1]) return false
+        for (j in 0 until seen.n) if (j != own && seen.near[j] > 0.3f && seen.x[j] + 11 * dp > x && seen.x[j] - 11 * dp < x + w && seen.y[j] + 11 * dp > y && seen.y[j] - 11 * dp < y + h) return false
+        return true
+    }
+    private companion object { const val MOST = 40 }
 }
 
 /** The threads of the map's cloth, one tile of them. */
@@ -247,8 +264,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hands(d:
 @Composable
 private fun AtlasCloth(d: AtlasDesk, sharp: () -> AtlasSea?, world: () -> AtlasSea?, c: Palette, dp: Float) {
     val filters = remember(c) { c.dyes.map { ColorFilter.tint(it.solid) } }; val threads = remember(c, dp) { ShaderBrush(ImageShader(weave((1.6f * dp).roundToInt(), c.text), TileMode.Repeated, TileMode.Repeated)) }
-    val here = LocalDensity.current; val ruler = rememberTextMeasurer(0); val letters = remember(here.fontScale, here.density) { AtlasLetters(ruler, 0) }
-    val glow = remember(c) { Shadow(c.surface, Offset.Zero, 10f) }; val tile = 2 * (1.6f * dp).roundToInt().coerceAtLeast(2).toFloat()
+    val tile = 2 * (1.6f * dp).roundToInt().coerceAtLeast(2).toFloat()
     Canvas(Modifier.fillMaxSize()) {
         drawRect(c.surface)
         realms(d, filters, if (c.dark) 0.62f else 0.5f)
@@ -259,10 +275,6 @@ private fun AtlasCloth(d: AtlasDesk, sharp: () -> AtlasSea?, world: () -> AtlasS
         val top = d.sy(AtlasMap.NORTH); val low = d.sy(AtlasMap.SOUTH); if (top > 0) drawRect(c.dyes[4].tint, Offset.Zero, androidx.compose.ui.geometry.Size(size.width, top)); if (low < size.height) drawRect(c.dyes[4].tint, Offset(0f, low), androidx.compose.ui.geometry.Size(size.width, size.height - low))
         val ox = d.sx(0f) % tile; val oy = d.sy(0f) % tile
         translate(ox, oy) { drawRect(threads, Offset(-tile, -tile), androidx.compose.ui.geometry.Size(size.width + 2 * tile, size.height + 2 * tile)) }
-        for (i in d.kept.realms.indices) { val r = d.kept.realms[i]; val a = strength(d.place, r.shape.from, r.shape.to); if (a < 0.3f) continue
-            val x = d.sx(r.midX); val y = d.sy(r.midY); if (x < 0 || y < 0 || x > size.width || y > size.height) continue
-            val t = letters.realm(r.shape.name); if (r.room * d.scale < t.size.width * 0.72f) continue
-            drawText(t, c.text, Offset(x - t.size.width / 2, y - t.size.height / 2), alpha = 0.82f * a, shadow = glow) }
     }
 }
 
@@ -304,22 +316,26 @@ internal fun dyeFor(kind: Char) = when (kind) { 'P' -> 7; 'I' -> 2; 'B' -> 1; 'W
 @Composable
 private fun AtlasKnots(d: AtlasDesk, seen: AtlasSeen, c: Palette, dp: Float, hidden: Boolean, mark: AtlasCard?) {
     val here = LocalDensity.current; val ruler = rememberTextMeasurer(0); val letters = remember(here.fontScale, here.density) { AtlasLetters(ruler, (150 * dp).roundToInt()) }
-    val glow = remember(c) { Shadow(c.surface, Offset.Zero, 8f) }; val taken = remember { FloatArray(4 * 8) }; val loop = remember(dp) { Stroke(2.1f * dp, cap = StrokeCap.Round) }
+    val glow = remember(c) { Shadow(c.surface, Offset.Zero, 8f) }; val room = remember { AtlasRoom() }; val loop = remember(dp) { Stroke(2.1f * dp, cap = StrokeCap.Round) }
     Canvas(Modifier.fillMaxSize()) {
         seen.look(d, dp, hidden)
         for (i in seen.n - 1 downTo 0) { val k = seen.card[i]!!; val on = k === d.chosen; val at = Offset(seen.x[i], seen.y[i]); val r = dp * (if (on) 13f else 6.5f + 4f * seen.near[i])
+            if (on && d.aside > 0f) drawLine(c.dyes[dyeFor(k.kind)].solid, at, Offset(size.width - d.aside, at.y), 2 * dp, StrokeCap.Round)
             if (on && d.covered > 0f) drawLine(c.dyes[dyeFor(k.kind)].solid, at, Offset(size.width / 2, size.height - d.covered), 2 * dp, StrokeCap.Round) // the card hangs from its knot
             if (seen.more[i] > 0) knot(at + Offset(5 * dp, -4 * dp), r, c.lineStrong, c, 0.7f * seen.near[i], loop, dp)
             knot(at, r, c.dyes[dyeFor(k.kind)].solid, c, if (on) 1f else 0.25f + 0.75f * seen.near[i], loop, dp) }
         if (hidden && mark != null) knot(Offset(d.sx(mark.x), d.sy(mark.y)), 13 * dp, c.dyes[0].solid, c, 1f, loop, dp)
-        var n = 0
-        for (i in 0 until seen.n) { if (n == 8) break; val k = seen.card[i]!!; if (seen.near[i] < 0.35f || k === d.chosen && d.covered > 0f) continue
-            val t = letters.card(k); val w = t.size.width; val h = t.size.height; var x = seen.x[i] + 14 * dp; if (x + w > size.width - 4 * dp) x = seen.x[i] - 14 * dp - w; val y = seen.y[i] - h / 2; if (x < 0 || y < 0 || y + h > size.height - d.covered) continue
-            var free = true; for (j in 0 until n) if (x < taken[4 * j + 2] && x + w > taken[4 * j] && y < taken[4 * j + 3] && y + h > taken[4 * j + 1]) { free = false; break }
-            if (free) for (j in 0 until seen.n) if (j != i && seen.near[j] > 0.3f && seen.x[j] + 9 * dp > x && seen.x[j] - 9 * dp < x + w && seen.y[j] + 9 * dp > y && seen.y[j] - 9 * dp < y + h) { free = false; break }
-            if (!free) continue
-            taken[4 * n] = x; taken[4 * n + 1] = y; taken[4 * n + 2] = x + w; taken[4 * n + 3] = y + h; n++
-            drawText(t, c.text, Offset(x, y), alpha = seen.near[i], shadow = glow) }
+        room.clear(); if (hidden && mark != null) room.take(d.sx(mark.x) - 14 * dp, d.sy(mark.y) - 14 * dp, 28 * dp, 28 * dp)
+        for (i in 0 until seen.n) { if (room.n == 8) break; val k = seen.card[i]!!; if (seen.near[i] < 0.35f || k === d.chosen && (d.covered > 0f || d.aside > 0f)) continue
+            val t = letters.card(k); val w = t.size.width; val h = t.size.height; var x = seen.x[i] + 14 * dp; if (x + w > size.width - d.aside - 4 * dp) x = seen.x[i] - 14 * dp - w; val y = seen.y[i] - h / 2; if (x < 0 || y < 0 || y + h > size.height - d.covered) continue
+            if (!room.free(x, y, w, h, seen, i, dp)) continue
+            room.take(x, y, w.toFloat(), h.toFloat()); drawText(t, c.text, Offset(x, y), alpha = seen.near[i], shadow = glow) }
+        // The names of the realms take what room is left: in the middle, or a line above or below it.
+        for (i in d.kept.realms.indices) { val q = d.kept.realms[i]; val a = strength(d.place, q.shape.from, q.shape.to); if (a < 0.3f) continue
+            val mx = d.sx(q.midX); val my = d.sy(q.midY); if (mx < 0 || my < 0 || mx > size.width - d.aside || my > size.height - d.covered) continue
+            val t = letters.realm(q.shape.name); val w = t.size.width; val h = t.size.height; if (q.room * d.scale < w * 0.72f) continue
+            for (k in 0..4) { val x = mx - w / 2; val y = my - h / 2 + h * 1.15f * (if (k % 2 == 1) -(k + 1) / 2 else k / 2); if (kotlin.math.abs(y + h / 2 - my) > q.high * d.scale * 0.5f || !room.free(x, y, w, h, seen, -1, dp)) continue
+                room.take(x, y, w.toFloat(), h.toFloat()); drawText(t, c.text, Offset(x, y), alpha = 0.82f * a, shadow = glow); break } }
     }
 }
 

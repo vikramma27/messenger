@@ -88,7 +88,7 @@ private const val FIRST_SPAN = 62f
 @Composable
 fun AtlasPage(seed: String, chat: String = "", mine: Boolean = false) {
     val nav = LocalNav.current; val kept = rememberAtlas()
-    if (kept == null) Column { TopBar("Atlas of history", { nav.back() }); Skeleton(4) } else AtlasOpen(kept, remember(seed) { AtlasSeed.of(seed) }, seed.isNotEmpty(), chat, mine)
+    if (kept == null) Column { TopBar("Atlas", { nav.back() }); Skeleton(4) } else AtlasOpen(kept, remember(seed) { AtlasSeed.of(seed) }, seed.isNotEmpty(), chat, mine)
 }
 
 /** Where one was, for after turning the phone and for coming back from another page. */
@@ -113,11 +113,11 @@ private fun AtlasOpen(k: AtlasKept, seed: AtlasSeed?, sent: Boolean, chat: Strin
         seed is AtlasSeed.Moment -> { val c = seed.card?.let(k.atlas.byId::get); if (c != null && c.year == seed.year) d.show(c) else d.fly(seed.year, seed.lon, AtlasMap.y(seed.lat)) }
         sent && seed == null -> a.say("This moment cannot be read by this version of the app.")
     } } }
-    val still = Ui.still; val shown = d.chosen; LaunchedEffect(shown, d.covered, still) { if (still && shown != null && d.covered > 0f) d.fly(shown.year, shown.x, shown.y) } // without a flight the height of the card is known only now
+    val still = Ui.still; val shown = d.chosen; LaunchedEffect(shown, d.covered, d.aside, still) { if (still && shown != null && (d.covered > 0f || d.aside > 0f)) d.fly(shown.year, shown.x, shown.y) } // without a flight the height of the card is known only now
     fun side(later: Boolean) { val c = k.atlas.beside(d.year, d.chosen, later); if (c != null) d.show(c) else a.say(if (later) "This is the last moment in the atlas." else "This is the first moment in the atlas.") }
     BackHandler(way != AtlasMode.MAP || d.chosen != null) { if (d.chosen != null && way == AtlasMode.MAP) d.chosen = null else { way = AtlasMode.MAP; round.leave() } }
     Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
-        TopBar(when (way) { AtlasMode.SIDE -> "Side by side"; AtlasMode.GUESS -> "Guess the year"; else -> "Atlas of history" }, { if (way == AtlasMode.MAP) nav.back() else { way = AtlasMode.MAP; round.leave() } }, soft = false) {
+        TopBar(when (way) { AtlasMode.SIDE -> "Side by side"; AtlasMode.GUESS -> "Guess the year"; else -> "Atlas" }, { if (way == AtlasMode.MAP) nav.back() else { way = AtlasMode.MAP; round.leave() } }, soft = false) {
             if (way == AtlasMode.MAP) {
                 IconBtn(R.drawable.ic_search, "Search") { searching = true }
                 IconBtn(R.drawable.ic_swap_horiz, "Side by side") { d.chosen = null; way = AtlasMode.SIDE }
@@ -130,17 +130,17 @@ private fun AtlasOpen(k: AtlasKept, seed: AtlasSeed?, sent: Boolean, chat: Strin
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val lying = maxWidth > maxHeight * 1.25f && maxWidth > 560.dp; val most = maxHeight * if (lying) 1f else 0.62f
+            val lying = maxWidth > maxHeight * 1.25f && maxWidth > 560.dp; val most = maxHeight * if (lying) 1f else if (maxHeight < 420.dp) 0.84f else 0.62f; val rim = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.toPx() }
             if (way == AtlasMode.SIDE) AtlasSide(d, onMap = { way = AtlasMode.MAP; d.show(it) }) else {
                 AtlasMapView(d, Modifier.fillMaxSize(), way == AtlasMode.GUESS && !round.open, round.card.takeIf { way == AtlasMode.GUESS }, onMany = { many = it }) { d.chosen = null }
                 if (way == AtlasMode.MAP && d.chosen == null && day != null && maxHeight > 260.dp) AtlasSlip(day, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(12.dp)) { d.show(day) }
                 val panel = Modifier.align(if (lying) Alignment.CenterEnd else Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(10.dp).widthIn(max = if (lying) 380.dp else 560.dp).heightIn(max = most)
-                    .onSizeChanged { d.covered = if (lying) 0f else it.height.toFloat() }
+                    .onSizeChanged { d.covered = if (lying) 0f else it.height + rim; d.aside = if (lying) it.width + rim else 0f }
                 val c = d.chosen
-                if (way == AtlasMode.GUESS) AtlasGuess(d, round, chat, panel, onNext = { d.chosen = null; round.next() }) else if (c != null) AtlasPanel(c, panel, { d.chosen = null }, { sending = true }) else LaunchedEffect(Unit) { d.covered = 0f }
+                if (way == AtlasMode.GUESS) AtlasGuess(d, round, chat, panel, onNext = { d.chosen = null; round.next() }) else if (c != null) AtlasPanel(c, panel, { d.chosen = null }, { sending = true }) else LaunchedEffect(Unit) { d.covered = 0f; d.aside = 0f }
             }
         }
-        AtlasWheel(d, Modifier.navigationBarsPadding(), onHand = { if (way == AtlasMode.MAP) d.chosen = null }, onSide = if (way == AtlasMode.GUESS && !round.open) null else { later -> side(later) })
+        AtlasWheel(d, Modifier.navigationBarsPadding(), low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480, onHand = { if (way == AtlasMode.MAP) d.chosen = null }, onSide = if (way == AtlasMode.GUESS && !round.open) null else { later -> side(later) })
     }
     if (searching) AtlasSearch(k.atlas, { searching = false }) { searching = false; d.show(it) }
     if (about) AtlasAbout(k.atlas) { about = false }
@@ -153,7 +153,7 @@ private fun AtlasOpen(k: AtlasKept, seed: AtlasSeed?, sent: Boolean, chat: Strin
 /** The card of the day, as a slip pinned to the map. */
 @Composable
 private fun AtlasSlip(c: AtlasCard, modifier: Modifier, onOpen: () -> Unit) =
-    Row(modifier.widthIn(max = 300.dp).clip(Shape.m).background(Ui.c.surface.copy(alpha = 0.94f)).clickable(onClickLabel = "Open the card of the day", onClick = onOpen).padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Row(modifier.widthIn(max = 300.dp).clip(Shape.m).background(Ui.c.surface).clickable(onClickLabel = "Open the card of the day", onClick = onOpen).padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         AtlasKnot(c.kind, 22)
         Column(Modifier.weight(1f, false)) { Say("Card of the day", Type.captionBold, color = Ui.c.text2); Say(c.title, Type.label, lines = 2) }
     }
@@ -167,14 +167,14 @@ private fun Modifier.atSize(n: Int) = size(n.dp)
 /** A card, opened in its place: it hangs from its knot over the lower part of the map. */
 @Composable
 internal fun AtlasPanel(c: AtlasCard, modifier: Modifier, onClose: () -> Unit, onSend: () -> Unit) {
-    val scroll = remember(c) { androidx.compose.foundation.ScrollState(0) }
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f; val scroll = remember(c) { androidx.compose.foundation.ScrollState(0) }
     Column(modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            AtlasKnot(c.kind, 26); Say("${c.date} · ${c.place}", Type.labelSmall, Modifier.weight(1f), Ui.c.text2)
+            AtlasKnot(c.kind, 26); Say(if (large) c.date else "${c.date} · ${c.place}", Type.labelSmall, Modifier.weight(1f), Ui.c.text2)
             IconBtn(R.drawable.ic_share, "Send this card", onClick = onSend); IconBtn(R.drawable.ic_close, "Close the card", onClick = onClose)
         }
         Column(Modifier.verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
-            Say(c.title, Type.title, Modifier.semantics { heading() }); Say(c.text, Type.body); AtlasSources(c)
+            Say(c.title, if (large) Type.titleSmall else Type.title, Modifier.semantics { heading() }); if (large) Say(c.place, Type.labelSmall, color = Ui.c.text2); Say(c.text, Type.body); AtlasSources(c)
         }
     }
 }

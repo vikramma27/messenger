@@ -1,12 +1,14 @@
 package app.relay
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pinch
-import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Atlas
@@ -57,7 +59,7 @@ class AtlasAppTest {
 
     private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }; rule.waitForIdle() }
     private fun open(seed: String = "") { go(Page.Atlas(seed)); rule.see("Time wheel") }
-    private fun turnTo(year: Int) { rule.cord("Time wheel", AtlasTime.place(year.toFloat()).toInt()) }
+    private fun turnTo(year: Int) { rule.see("Time wheel"); wheel().performSemanticsAction(SemanticsActions.SetProgress) { it(AtlasTime.place(year.toFloat())) }; rule.waitForIdle() }
     /** The sharp picture of the coasts is made beside the screen. */
     private fun drawn() { rule.work { delay(1_600) }; rule.waitForIdle() }
     private fun map() = rule.onAllNodes(hasContentDescription("The map of", substring = true)).onLast()
@@ -72,7 +74,7 @@ class AtlasAppTest {
         turnTo(-9_999); rule.see("The map of 3000 BC"); turnTo(1949); rule.see("The map of 1949"); turnTo(2020); rule.holds("no realm of today") { "Realms:" !in rule.words() }
     }
     @Test fun theMapIsDraggedAndPinched() {
-        open(); drawn(); map().performTouchInput { swipeLeft() }; rule.see("The map of 1010"); map().performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(300f, 0f), center + Offset(40f, 0f), center + Offset(300f, 0f)) }; drawn(); rule.shot("atlas-4-near")
+        open(); drawn(); map().performTouchInput { swipe(center, center - Offset(90f, 40f)) }; rule.see("The map of 1010"); map().performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(300f, 0f), center + Offset(40f, 0f), center + Offset(300f, 0f)) }; drawn(); rule.shot("atlas-4-near")
         repeat(4) { map().performTouchInput { pinch(center - Offset(320f, 0f), center - Offset(30f, 0f), center + Offset(320f, 0f), center + Offset(30f, 0f)) } }; drawn(); rule.shot("atlas-5-world"); rule.see("The map of 1010")
     }
     @Test fun theCardOfTheDayAndFromMomentToMoment() {
@@ -124,10 +126,10 @@ class AtlasAppTest {
     private fun looks(name: String) {
         fun check(what: String) { drawn(); rule.shot("atlas-$name-$what"); val x = rule.stumbles() + rule.crooked(); assertTrue("$what: " + x.joinToString(), x.isEmpty()) }
         open(); check("map"); val c = atlas.search("thanjavur").first(); go(Page.Atlas(AtlasSeed.Moment(c.year, c.lat, c.lon, c.id).text())); rule.see(c.text); check("card"); rule.tap("Close the card"); rule.tap("Side by side"); rule.see("Time wheel"); check("side")
-        go(Page.Atlas()); rule.tap("Search"); rule.see("Look for"); check("search"); go(Page.Atlas(AtlasSeed.Question(c.id, AtlasSeed.key(), 800).text(), b.id)); rule.see("I say"); check("guess")
+        go(Page.Atlas()); rule.tap("Search"); rule.see("LOOK FOR"); check("search"); go(Page.Atlas(AtlasSeed.Question(c.id, AtlasSeed.key(), 800).text(), b.id)); rule.see("I say"); check("guess")
     }
     @Test fun looksAsUsual() = looks("usual")
-    @Config(qualifiers = "night") @Test fun looksAtNight() = looks("night")
+    @Config(qualifiers = "w411dp-h891dp-night-xhdpi") @Test fun looksAtNight() = looks("night")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun looksSmallWithLargeText() = looks("small-large")
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi") @Test fun looksOnATablet() = looks("tablet")
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun looksLyingDown() = looks("lying")
