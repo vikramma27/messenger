@@ -67,7 +67,7 @@ class NewsTest {
         rule.see("See how far your day goes"); rule.mainClock.advanceTimeBy(5_000); rule.waitForIdle()
         assertEquals(listOf(Page.Home, Page.WalkOffer), rule.activity.nav!!.stack.toList())
         rule.tap("Not now")
-        rule.see("What is new"); rule.see("Wake somebody up"); rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Your walk")); rule.see("Your walk")
+        rule.see("What is new"); rule.see(News.things.first().title); rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Your walk")); rule.see("Your walk")
         assertEquals(listOf(Page.Home, Page.New), rule.activity.nav!!.stack.toList())
         rule.mainClock.advanceTimeBy(2_500); rule.shot("news-5-walk")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Start")); rule.tap("Start"); rule.see("Chats")
