@@ -105,6 +105,7 @@ private fun plain(x: Throwable): String = when (x) {
         "thread_shut" -> "This knot cannot be opened yet."
         "thread_answer" -> "Write an answer first."
         "chain_many" -> "Five threads are running in this chat. Finish one first."
+        "garden_many" -> "There are ${app.relay.core.GardenShelf.MOST} gardens already. Give one away first."
         "chain_turn" -> "The other one is at work on this thread: it is not your turn yet."
         "chain_over" -> "This thread is finished."
         "chain_twice" -> "This word is in the thread already."

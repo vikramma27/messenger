@@ -10,6 +10,8 @@ Waking somebody up: when nobody answers, your phone rings for a minute and offer
 
 Countdowns: a cord with a knot for each day, for two, for a group or for yourself. In a knot lie words, a picture, a voice, a question, a clue or a poll, and on its day it is drawn open by finger. You choose whether each key leaves your phone only on its day, or everything opens on time without it. At the end there is a page to look back, and a picture of it.
 
+A small garden, under Play, then Worlds: plants, grazers and hunters live there by themselves, with day and night, seasons, rain and wind. What they are born with changes a little from parent to child. You can reach in with your finger, follow and name an animal, read the diary, and send a garden to a chat: whoever grows it begins with the same. Nothing runs while it is closed.
+
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.
 
 Shapes of sound: a voice message, a song or the room becomes a picture that moves, in six looks and your own colours. A finger stirs it. Up to thirty seconds become a video with the sound, made on the phone. Nothing flashes, and there is a calm way.
