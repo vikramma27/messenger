@@ -66,7 +66,8 @@ class PacksTest {
     private val list = SemanticsMatcher("what scrolls") { n -> n.config.getOrNull(SemanticsActions.ScrollToIndex) != null && n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }
     private fun to(what: String) { rule.onAllNodes(list).onLast().performScrollToNode(hasContentDescription(what) or hasText(what)); rule.waitForIdle() }
     private fun page(at: String = "") { rule.runOnUiThread { nav.go(Page.Packs(at)) }; rule.see("Sticker packs") }
-    private fun shelf() { rule.runOnUiThread { nav.home(); nav.talk(contact.id) }; rule.see("Message"); rule.tap("Attach"); rule.tap("Sticker"); rule.see("Draw one"); rule.see("Yes and no") }
+    /** It opens where it was left. */
+    private fun shelf() { rule.runOnUiThread { nav.home(); nav.talk(contact.id) }; rule.see("Message"); rule.tap("Attach"); rule.tap("Sticker"); rule.see("Search stickers"); rule.holds("it is filled") { rule.onAllNodes(hasContentDescription("Sticker: ", substring = true)).fetchSemanticsNodes(false).isNotEmpty() } }
 
     private fun looks() {
         page(); rule.see("Load the pack More faces"); Thread.sleep(600); look("away"); holds = true; rule.tap("Load the pack More faces"); rule.see("Stop loading More faces"); rule.holds("a part has come") { (sets.going.value["faces"] ?: 0f) > 0.2f }; look("coming")
