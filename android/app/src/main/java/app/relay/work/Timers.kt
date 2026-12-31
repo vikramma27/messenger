@@ -47,7 +47,7 @@ object Timers {
             Rings.tidy(c, e)
         }
         unlessFull { Morning.plan(c, e) }
-        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }.let { t -> listOfNotNull(t, if (e.me.value == null) null else e.nears.next(System.currentTimeMillis())).minOrNull() }
+        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }.let { t -> listOfNotNull(t, if (e.me.value == null) null else e.nears.next(System.currentTimeMillis()), PlayBells.next(c, e)).minOrNull() }
             ?.let { if (stuck) maxOf(it, System.currentTimeMillis() + 15 * 60_000L) else it }
         val alarms = c.getSystemService(AlarmManager::class.java)
         val go = PendingIntent.getBroadcast(c, 0, Intent(c, DueReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -105,6 +105,7 @@ object Timers {
             val e = open()
             remind(c, e)
             greet(c, e)
+            unlessFull { PlayBells.ring(c, e) }
             if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true || lineless(e)) {
                 send(c, e)
                 delay(1_200)

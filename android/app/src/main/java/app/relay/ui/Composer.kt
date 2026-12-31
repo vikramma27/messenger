@@ -854,7 +854,13 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
     if (part == "game") return Sheet(onClose, own = true) {
         Say("Play together", Type.headline, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         fun open(kind: String) { onClose(); nav.go(Page.NewGame(kind, chat)) }
-        Column(Modifier.verticalScroll(rememberScrollState())) { gameKinds.forEach { kind -> Item(gameName(kind), "${about(kind)} ${crowd(kind)}.", end = { Emblem(kind, 36.dp, gameDye(kind).solid) }) { open(kind) } } }
+        val e = LocalActs.current.engine; val two by androidx.compose.runtime.produceState(false, chat) { value = e.tx { chat(chat) }?.kind == app.relay.core.ChatKind.DIRECT }
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (two) {
+                Item("Guess what I am doing", "Three choices, one is true, and one guess. Whenever there is time.", R.drawable.ic_help) { onClose(); nav.go(Page.Guess(chat)) }
+                Item("Word chain", "One word each, on one thread. Whenever there is time.", R.drawable.ic_link) { onClose(); nav.go(Page.NewChain(chat)) }
+            }
+            gameKinds.forEach { kind -> Item(gameName(kind), "${about(kind)} ${crowd(kind)}.", end = { Emblem(kind, 36.dp, gameDye(kind).solid) }) { open(kind) } } }
     }
     Sheet(onClose, own = true) {
         val all = listOf(

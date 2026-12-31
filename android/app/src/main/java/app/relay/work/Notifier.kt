@@ -32,6 +32,10 @@ import app.relay.ui.wokenTitle
 import app.relay.Graph
 import app.relay.MainActivity
 import app.relay.R
+import app.relay.core.Answered
+import app.relay.core.Guessed
+import app.relay.core.Chained
+import app.relay.core.ChainItem
 import app.relay.core.Chat
 import app.relay.core.ChatKind
 import app.relay.core.Contact
@@ -354,6 +358,9 @@ class Notifier(private val graph: Graph) {
             is Event.Support -> if (x.on) near(e, x.chat, "support", "Somebody needs you", "chat") { "$it could use some support" to "Without words. You can answer: I am here." } else drop("n-support-${x.chat}")
             is Event.Here -> near(e, x.chat, "here", "An answer", "chat") { "$it is here for you" to "" }
             is Event.Patched -> near(e, x.chat, "patch", "A thank-you", "near") { "$it sewed on a thank-you" to if (s.preview == Preview.ALL) x.patch.text.ifEmpty { PATCH_WORDS[x.patch.kind] } else "" }
+            is Guessed -> near(e, x.chat, "guess", "An answer", "chat", R.drawable.ic_help) { "$it has guessed" to if (s.preview == Preview.ALL) (if (x.right) "And was right" else "But was wrong") else "" }
+            is Answered -> near(e, x.chat, "guess", "An answer", "chat", R.drawable.ic_help) { "The answer of $it is open" to if (s.preview == Preview.ALL) (if (x.right) "You were right" else "Not this time") else "" }
+            is Chained -> near(e, x.chat, "chain", "A word chain", "chain", R.drawable.ic_link, "/${x.id}") { chained(x, it, s.preview == Preview.ALL) }
             is Event.Stuck -> {
                 val hidden = e.tx { chat(x.later.chat) }?.locked != false
                 show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL && !hidden) x.later.body.take(120) else "Open the app to see why", open = "waiting", shown = "A scheduled message was not sent", sign = R.drawable.ic_schedule))
@@ -364,14 +371,20 @@ class Notifier(private val graph: Graph) {
         }
     }
 
+    private fun chained(x: Chained, name: String, all: Boolean) = when (x.what) {
+        ChainItem.STOP -> "$name would like to end the word chain" to "If you agree, it is finished."
+        ChainItem.YES -> "Your word chain is finished" to "Now you can share a picture of it."
+        else -> "$name has tied on a word" to if (all) "“${x.text}”. Now it is your turn, whenever there is time." else ""
+    }
+
     /** A small sign from one person: quiet, and only while their chat is not on the screen. */
-    private suspend fun near(e: Engine, chat: String, what: String, locked: String, page: String, words: (String) -> Pair<String, String>) {
+    private suspend fun near(e: Engine, chat: String, what: String, locked: String, page: String, sign: Int = R.drawable.ic_favorite, id: String = "", words: (String) -> Pair<String, String>) {
         val s = e.settings.value; if (!s.notify || onScreen(e, chat)) return
         val (who, row) = e.tx { contact(chat) to chat(chat) }
         if (who == null || row == null) return
         val nameless = row.locked || s.preview == Preview.NOTHING
         val (title, text) = words(if (nameless) "Your contact" else who.shown)
-        show("n-$what-$chat", base(QUIET, title, if (nameless) "" else text, open = if (row.locked) "home" else "$page/$chat", shown = locked, sign = R.drawable.ic_favorite).apply { if (!nameless) like(e, who.id, who.avatar) })
+        show("n-$what-$chat", base(QUIET, title, if (nameless) "" else text, open = if (row.locked) "home" else "$page/$chat$id", shown = locked, sign = sign).apply { if (!nameless) like(e, who.id, who.avatar) })
     }
 
     /** What came of a wake-up this person asked for. */
@@ -841,7 +854,7 @@ class Notifier(private val graph: Graph) {
     /** Whether Android shows what goes to this channel: notifications allowed for the app and the channel not switched off. */
     fun allowed(channel: String) = manager.areNotificationsEnabled() && manager.getNotificationChannel(now(channel))?.importance != NotificationManager.IMPORTANCE_NONE
 
-    fun clear(chat: String) { drop(chat); began.remove(chat); rang.remove(chat); listOf("r-", "f-", "m-", "n-").forEach { drop(it + chat) }; summary(without = chat) } // the chat shows the missed call as well
+    fun clear(chat: String) { drop(chat); began.remove(chat); rang.remove(chat); listOf("r-", "f-", "m-", "n-", "n-chain-", "n-guess-").forEach { drop(it + chat) }; summary(without = chat) } // the chat shows the missed call as well
     fun cancel(tag: String) = drop(tag)
 
     fun intent(target: String) = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("open:$target")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

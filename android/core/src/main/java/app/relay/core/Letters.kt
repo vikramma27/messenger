@@ -33,7 +33,7 @@ object Letters {
     }
 
     /** No Tamil word begins with these; the letter that sounds nearest to it may stand for it. */
-    private val NEAREST = mapOf("ன" to "ந", "ண" to "ந", "ள" to "ல", "ழ" to "ல", "ற" to "ர", "ங" to "க")
+    private val NEAREST = mapOf("ன" to "ந", "ண" to "ந", "ள" to "ல", "ழ" to "ல", "ற" to "ர", "ங" to "க", "ட" to "த")
 
     /** With what the next word may begin: the last letter first, then the one that may stand for it. */
     fun after(w: String): List<String> = base(of(w).last()).let { listOfNotNull(it, NEAREST[it]) }
