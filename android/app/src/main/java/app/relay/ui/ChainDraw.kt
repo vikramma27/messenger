@@ -73,17 +73,17 @@ internal object ChainPicture {
     private class Laid(val texts: List<TextLayoutResult>, val at: List<Rect>, val k: Float) { val high get() = at.maxOf { it.bottom } }
     private fun lay(words: List<ChainItem>, m: TextMeasurer, style: TextStyle, k: Float): Laid {
         val most = (W - 2 * EDGE - 28 * k).toInt()
-        val texts = words.map { m.measure(it.text, style.copy(fontSize = (17 * k).sp, lineHeight = (24 * k).sp).forText(it.text), TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = most)) }
+        val texts = words.map { m.measure(it.text, style.copy(fontSize = (17 * k).sp, lineHeight = (24 * k).sp).forText(it.text), TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = most), density = Density(1f)) } // the picture has its own measure, whatever the screen's is
         return Laid(texts, snake(texts.map { Size(it.size.width + 28 * k, it.size.height + 18 * k) }, W - 2 * EDGE, 22 * k, 20 * k), k)
     }
 
     /** As large as fits: a short thread in large letters, a long one in small ones. */
     fun draw(words: List<ChainItem>, m: TextMeasurer, title: TextStyle, style: TextStyle, dye: Dye, other: Dye): ImageBitmap {
         var k = 4f; var l = lay(words, m, style, k); while (l.high > MOST - HEAD - EDGE && k > 0.9f) { k *= 0.88f; l = lay(words, m, style, k) }
-        val high = (l.high + HEAD + EDGE).coerceIn(1080f, 3200f)
+        val high = (l.high + HEAD + EDGE).coerceAtLeast(1080f)
         return ImageBitmap(W.toInt(), high.toInt()).also { b -> CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(b), Size(W, high)) {
             drawRect(dye.cloth)
-            drawText(m.measure("A thread of ${words.size} words", title.copy(fontSize = 52.sp, lineHeight = 60.sp, color = dye.onCloth), maxLines = 1), topLeft = Offset(EDGE, 74f))
+            drawText(m.measure("A thread of ${words.size} words", title.copy(fontSize = 52.sp, lineHeight = 60.sp, color = dye.onCloth), maxLines = 1, density = Density(1f)), topLeft = Offset(EDGE, 74f))
             drawContext.transform.translate(EDGE, HEAD)
             chainThread(threadOf(l.at), 1f, dye.onCloth.copy(alpha = 0.7f), 3.2f * l.k)
             words.forEachIndexed { i, w -> val d = if (w.mine) dye else other; val r = l.at[i]; wordLabel(r, d.tint, d.solid, l.k); drawText(l.texts[i], Day.text, r.topLeft + Offset(14 * l.k, 9 * l.k)) }

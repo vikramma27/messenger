@@ -93,7 +93,10 @@ class PlayAppTest {
         rule.holds("three") { words(id).size == 3 }; for ((t, m) in listOf("yellow" to "water", "river" to "rain", "north" to "hotel")) { answer(id, t); rule.see("$t, from Host"); rule.write("Your word", m); rule.tap("Tie it on"); rule.holds(m) { m in words(id) } }
         rule.mainClock.advanceTimeBy(2_000); rule.shot("play-8-thread"); rule.tap("End the thread"); rule.tap("Ask Host"); rule.see("You would like to end it here"); rule.work { until("asked") { b.e.plays.chainOf(app.phone.id, id)!!.read().stop != null }; b.e.plays.stop(app.phone.id, id) }
         rule.see("Finished together, with 9 words."); rule.shot("play-9-finished"); rule.tap("Send the picture to a chat"); rule.see("Send to"); rule.see("This goes: 1 photo"); val made = java.io.File(app.noBackupFilesDir, "camera").listFiles()!!.filter { it.extension == "jpg" }.maxBy { it.lastModified() }; made.copyTo(java.io.File("build/shots/play-12-picture.jpg"), true)
-        assertEquals(1080, android.graphics.BitmapFactory.decodeFile(made.path).width); go(Page.Talk(b.id)); rule.see("Finished, with 9 words"); rule.mainClock.advanceTimeBy(2_000); rule.shot("play-10-card")
+        val p = android.graphics.BitmapFactory.decodeFile(made.path); assertEquals(1080, p.width); val cloth = p.getPixel(20, 20)
+        fun bare(x: Int, y: Int) = listOf(16, 8, 0).all { s -> kotlin.math.abs((p.getPixel(x, y) shr s and 255) - (cloth shr s and 255)) < 24 }
+        assertTrue("the heading stands above the words", (0 until 1080).all { bare(it, 178) }); assertTrue("nothing reaches the edge", (0 until p.height).all { bare(1050, it) && bare(30, it) }); assertTrue("and there is a heading", (72 until 600).any { !bare(it, 104) })
+        go(Page.Talk(b.id)); rule.see("Finished, with 9 words"); rule.mainClock.advanceTimeBy(2_000); rule.shot("play-10-card")
     }
     @Test fun theyAskForTheEndAndIGoOnOrAgree() {
         val id = theirs("apple"); go(Page.Chain(b.id, id)); rule.work { b.e.plays.stop(app.phone.id, id) }; rule.tap("Rather go on"); rule.holds("refused") { rule.work { b.e.plays.chainOf(app.phone.id, id)!!.read().stop } == null }; rule.write("Your word", "eagle"); rule.tap("Tie it on"); rule.holds("tied on") { words(id).size == 2 }
