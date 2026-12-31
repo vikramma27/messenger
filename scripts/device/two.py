@@ -536,7 +536,7 @@ def far():
     on(1); sh(f'head -c {MOST} /dev/urandom > /sdcard/Download/{FILE}; content call --uri content://media --method scan_volume --arg external_primary', t=400)
     want = sh(f'sha256sum /sdcard/Download/{FILE}', t=120).split()[0]; print('made:', sh(f'stat -c %s /sdcard/Download/{FILE}'), 'bytes', want[:12], flush=True)
     on(2); e2e.home(A); tap('Local User', exact=True)
-    on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); emu.swipe(360, 1300, 360, 700); time.sleep(.6); tap('Document', exact=True); time.sleep(3)
+    on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); e2e.down('Document', exact=True); tap('Document', exact=True); time.sleep(3)
     if not find(FILE):
         for t in ('Show roots', 'Downloads'):
             if find(t): tap(t); time.sleep(2)
