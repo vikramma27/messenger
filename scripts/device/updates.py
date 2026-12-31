@@ -21,7 +21,11 @@ def byhand():
     shot('updates-3-ready'); tap('Install', exact=True); time.sleep(1.5)
     if find('Allow it once'): # Android's own switch, on its own page
         shot('updates-4-allow'); tap('Open the page', exact=True); time.sleep(3); shot('updates-5-switch'); print('the page of Android:', words()[:8])
-        s = [n for n in nodes() if n[8] is not None and 'Switch' in (n[4] or '')]; assert s, words(); b = s[-1][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.5); sh('input keyevent 4'); time.sleep(2.5); shot('updates-6-back')
+        may = lambda: 'allow' in sh(f'cmd appops get {A} REQUEST_INSTALL_PACKAGES', ok=False).split('REQUEST_INSTALL_PACKAGES')[-1][:12]
+        for _ in range(3): # its switch is built differently in each Android: the row itself is touched, and Android is asked whether it is on
+            if may(): break
+            tap('Allow from this source'); time.sleep(2)
+        assert may(), f'Android does not allow it: {words()}'; print('allowed', flush=True); sh('input keyevent 4'); time.sleep(2.5); shot('updates-6-back')
         if not [n for n in nodes() if 'installer' in (n[6] or '')]: tapif('Install', exact=True) # Android does not ask yet
     end = time.time() + 60 # Android asks: Update, Install, in small or capital letters
     while time.time() < end and version() == was:
