@@ -73,7 +73,7 @@ class ThreadAppTest {
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
         b = rule.work { relay.join("Host", "host") }; rule.work { befriend(app.phone, b) }; rule.see("Chats")
     }
-    @After fun tearDown() { app.graph.calls.now.value = null; runCatching { b.close() }; runCatching { relay.close() } }
+    @After fun tearDown() { app.graph.lock.shown.value = false; app.graph.calls.now.value = null; runCatching { b.close() }; runCatching { relay.close() } }
 
     private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }; rule.waitForIdle() }
     private fun home() { rule.runOnUiThread { rule.activity.nav!!.home() }; rule.waitForIdle() }
@@ -177,7 +177,7 @@ class ThreadAppTest {
         rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, Intent().setData(Uri.fromFile(f))) }; rule.see("The picture you chose"); rule.write("A few words", "Green"); turn(); rule.see("The picture you chose"); rule.see("Green"); rule.tap("Tie it in"); rule.holds("tied in") { book(id)?.knots?.get(0)?.file == true }
     }
     @Test fun aRecordedVoiceStaysWhenThePhoneIsTurned() {
-        val id = sheet(); record(); turn(); assertMicIsBack(); rule.see("Your voice, 0:02"); turn(); rule.see("Your voice, 0:02"); rule.tap("Tie it in"); rule.holds("tied in") { book(id)?.knots?.get(0)?.file == true }; rule.gone("Tie it in"); assertTrue(recorded().isEmpty())
+        val id = sheet(); record(); turn(); assertMicIsBack(); rule.see("Your voice, 0:02"); /* the lock of the app comes and goes */ app.graph.lock.shown.value = true; rule.gone("Tie it in"); app.graph.lock.shown.value = false; rule.see("Your voice, 0:02"); turn(); rule.see("Your voice, 0:02"); rule.tap("Tie it in"); rule.holds("tied in") { book(id)?.knots?.get(0)?.file == true }; rule.gone("Tie it in"); assertTrue(recorded().isEmpty())
     }
     @Test fun aKnotHalfDrawnStaysShutWhenThePhoneIsTurned() {
         val id = theirs(5, 900, KnotInside(KnotInside.QUESTION, "Who comes?") to false, words("Later") to false); go(Page.Thread(b.id, id)); rule.holds("its day") { state(id, 0) == KnotIs.READY }; val r = rule.see("Open the knot").fetchSemanticsNode().boundsInRoot; val k = app.resources.displayMetrics.density
