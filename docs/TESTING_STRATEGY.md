@@ -38,6 +38,19 @@ Tests use the real thing wherever that is possible: real engines, the real encry
 
 On the real service: billing of rows and requests, hibernation timing, Cloudflare's own TURN interface (not set up), CPU time with 100 MB uploads, the proof of work on a phone, the limits under real traffic, and everything that needs a phone (listed in [CHECKLIST](CHECKLIST.md)). The real service itself is checked with `cloud/test/probe.ts`: two pretend phones sign up, write, send files, play, and delete their accounts.
 
+## Two phones at once
+
+Some things cannot be shown on one phone, because Android gives the sound and the call to one app at a time. For these `scripts/device/two.py` starts two virtual phones, each with a drawn person before its camera:
+
+- `call,table,play,states,end`: a video call and a game inside it.
+- `strict,gap`: Android is asked who holds the camera and the microphone before, during and after a call; and the network goes in the moment of the answer.
+- `music`: a song in the listening room. Android's own list of players says whether both phones play, and the two pages are compared.
+- `read`: captions. A voice of the machine speaks sentences into the call, and the words on the other phone are counted.
+
+`scripts/device/updates.py` publishes nothing: it takes two test releases, updates the app by hand and by itself, and looks whether the new version runs again without being opened. `scripts/device/older.py` puts the newest app over an older one and compares the chats and every permission.
+
+What these do not show: how well captions follow real voices, how loudspeakers and Bluetooth headphones of two real phones play together, and what the makers of phones do to apps in the background.
+
 ## Measured on 25 December 2026
 
 Release build on GitHub's virtual phone (Android 16, x86_64, no graphics chip, shared machine: a real phone is faster), by `scripts/device/measure.py`. Each number has a limit in that file; a run whose number gets worse than its limit fails.

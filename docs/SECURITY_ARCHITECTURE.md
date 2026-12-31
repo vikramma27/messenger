@@ -89,6 +89,19 @@ App lock with the phone's own lock (fingerprint, face, PIN, pattern, password) o
 
 **The app's own code** is for people whose phone PIN is known to others. The phone keeps a random salt and a value made from the code with PBKDF2 (210,000 rounds) and a secret in the security chip, in a file that no backup contains; the code itself is nowhere. After four wrong tries each further one costs a wait of 30 seconds, doubling up to about an hour. The wait is counted with the clock that runs since the phone was switched on, so neither setting the clock nor a restart shortens it; the vault's PIN follows the same rule. While a code is set, it is also asked for hidden chats, the recovery key, linking a device and deleting the account. A fingerprint can stand in for it; its key in the chip dies when a finger is added to the phone, so knowing the phone's PIN is not a way in. Limits: the code guards the screen, it does not encrypt (the key in the chip does that, see "Keys"); nobody can reset it, so a forgotten code means removing the app's data and restoring the backup.
 
+## New versions of the app
+
+The app reads one public file at GitHub (`update.json`, beside the installer of the newest release). GitHub sees the internet address and which file was asked for, nothing about the person. The installer that follows must have the size and the SHA-256 of that file, the name of this app, a higher number, and the signature this app carries itself; anything else is deleted. Android checks the signature once more by itself and refuses an installer of another maker. So somebody who takes over the releases can keep people from new versions, but cannot put a foreign app over this one without the signing key.
+
+## What two people do together
+
+The listening room, captions, the silent SOS, support, patches, greetings, "Guess what I am doing", the word chain and a status for one person travel as encrypted messages or as encrypted call signals. The service sees that something went from one account to another, not what it was.
+
+- *Listening room.* The song goes as an ordinary encrypted file. Each phone plays its own copy; no sound is streamed.
+- *Captions.* Understood on the phone that reads, from the voice that arrives there. They begin only after the other phone has said that it shows a sign for it, and the words are gone with the call.
+- *Silent SOS.* One encrypted message to each chosen person, then the place as an ordinary message of a place, if that is wished. Whom somebody chose stays on the phone and in the backup. It needs a network; it is no emergency call.
+- *Old profile pictures.* Kept only while the other person allows it. Taking it back deletes them in every unchanged app; a photo of the screen cannot be prevented.
+
 ## The service
 
 Runs in Cloudflare's sandbox, checks and limits every request, keeps internet addresses only for limits: per-minute counts in memory, and one row per address (IPv6 as its /64 part) with the number of sign-ups of the day, which is deleted after a day or two. It logs no contents. Attachment names, group names and profile pictures are encrypted, so it does not have them. The optional admin door is off unless the secret `ADMIN_TOKEN` exists; it compares the token in constant time. The owner's numbers have a key of their own, worked out from that token by HMAC-SHA-256: it opens the sums and no other door, the token cannot be worked out from it, and with a token short enough to be guessed the numbers stay closed. A new `ADMIN_TOKEN` ends the old link.

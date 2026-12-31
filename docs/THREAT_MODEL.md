@@ -57,6 +57,9 @@ Contents of messages, files, calls, vault and backup; who talks to whom; the acc
 | 30 | Somebody in the person's Google account, or Google itself, opens the copy in Drive | G, N, S | everything is encrypted before it leaves the phone; the code of six digits works only together with a random half at the service, which ends after ten wrong tries and tells the person; codes such as 123456 are refused | whoever controls Google's side *and* the service can try all codes; without that copy, or with a folder and the recovery key, nobody can |
 | 31 | Another app, or somebody with a cable, reads or changes recorded calls in shared storage | X, U | sealed record by record with a key of its own for each file; the name says only when; one changed byte is noticed | such an app can delete or copy the sealed files, and see how many there are, when each was made and how large it is |
 | 32 | A contact records the call | C | none is possible on somebody else's phone; the app and the website say that it can happen and is not shown | everything said in a call can be kept by the others |
+| 33 | A false new version is put in place of the real one | N, S | size and SHA-256 of the file, the app's own name and signature are checked before it is handed over, and Android checks the signature again | who holds the signing key could do it; who takes over the releases can hold new versions back |
+| 34 | A contact turns captions on and keeps what is said | C | the sign for it comes before the first word and stays; the app keeps no words | a changed app could leave the sign out, as anybody can record a call |
+| 35 | Somebody relies on the silent SOS in danger | everybody | the page, the message and the card say that it does not replace 112; a test for everybody; ten seconds to take it back | without a network nothing goes out, and a phone whose maker stops apps in the background may show it late |
 
 ## Not covered
 

@@ -69,6 +69,7 @@ Plain variables in `cloud/wrangler.jsonc`; a push to `main` applies them. The fu
 ## Update
 
 - **The service:** change `cloud/` and push to `main`. The workflow tests first; if a test fails nothing is deployed. Data stays.
+- **A new version for everybody:** a release needs two files beside each other, the installer `wagtongue.apk` and `update.json` (version, number, size, SHA-256, oldest Android, a few lines of news). Apps from 1.9.0 on look for that file every few hours. On Android 12 and newer they can install by themselves after one permission; Android 8 to 11 ask for one touch each time. The number (`versionCode`) must be higher than before and the signature the same, or phones refuse it.
 - **The app:** install the new APK over the old one; nothing is lost.
 - **The address:** it cannot be changed in the app. If the service gets a new address, build and hand out a new APK.
 
