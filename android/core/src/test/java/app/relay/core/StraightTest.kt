@@ -91,7 +91,7 @@ class StraightTest {
         repeat(4) { b.e.media.free(listOf(b.file(g))); b.e.media.fetch(b.file(g).id); b.has(g) }
         assertEquals(5 * all, between.carried.get()); val lines = between.lines
         b.e.media.free(listOf(b.file(g))); b.e.media.fetch(b.file(g).id); until("it is asked for once more") { between.lines > lines + 1 }
-        assertEquals("nothing went", 5 * all, between.carried.get()); assertEquals(FileState.ASKED, b.file(g).state)
+        until("it waits again") { b.file(g).state == FileState.ASKED }; assertEquals("nothing went", 5 * all, between.carried.get())
     }
 
     /** The phones do not hear that a line was closed. The word that the file is held back, and the word that it goes on, come through the service, and both count at once. */

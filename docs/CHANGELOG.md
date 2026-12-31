@@ -6,6 +6,10 @@ A wake-up speaks. After "I am coming" the phone says who wakes you, reads the wo
 
 "I am awake" is not the end of it: "Are you standing up?" follows. Who is still lying down gets a tune that climbs, and a word of encouragement, until they stand.
 
+On Android 8.0 a wake-up and an incoming call rang behind a dark screen. They light it now.
+
+Your walk: steps between two looks at the counter in the same moment were lost. They are counted.
+
 ## 1.8.0, 31 December 2026
 
 Wake somebody up: choose a time, how it sounds, a few words or your own voice, and ask the other person of a chat. Nothing rings without their yes, which they can give once, for always, or take back at any time. After that their phone rings by itself, without the internet, in deep sleep and after a restart, also while nobody has unlocked it yet. It begins softly and grows; without an answer it rings three times, and then you hear that you could call.

@@ -165,7 +165,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE" ]; then printf %s "$KEYSTORE" | base64 -d > /tmp/release.jks; else unset RELAY_SIGN_FILE; fi
           # Two apps at once, one of them made small by R8: with the 3 GB of gradle.properties packing stood still or failed without a word (24 Dec). This machine has 16.
-          mkdir -p ~/.gradle; printf '%s\n' 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -Xlog:gc:file=/tmp/gc-%p.log' 'kotlin.daemon.jvmargs=-Xmx3g' >> ~/.gradle/gradle.properties
+          mkdir -p ~/.gradle; printf '%s\n' 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -Xlog:gc:file=/tmp/gc-%p.log' 'kotlin.daemon.jvmargs=-Xmx5g' >> ~/.gradle/gradle.properties
           # Now and then a build stands still (normally 9 minutes). After 18 the threads are written down, the build is ended and tried once more.
           build() {
             for try in 1 2; do

@@ -32,6 +32,7 @@ import app.relay.Graph
 import app.relay.core.Preview
 import app.relay.R
 import app.relay.graph
+import app.relay.ui.overTheLock
 import app.relay.ui.Acts
 import app.relay.ui.AppTheme
 import app.relay.ui.LocalActs
@@ -60,7 +61,7 @@ class CallActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        overTheLock()
         val open = graph.state.value as? Graph.State.Open
         if (open == null || graph.calls.now.value == null) return finishAndRemoveTask()
         val calls = graph.calls

@@ -22,6 +22,13 @@ import app.relay.work.MorningVoice
 import app.relay.work.Timers
 import kotlinx.coroutines.launch
 
+/** The page stands before the locked screen and lights it. Android 8.0 knows only the older words for this; without them it rings behind a dark screen. */
+@Suppress("DEPRECATION")
+internal fun ComponentActivity.overTheLock() {
+    if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+    else window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+}
+
 /** The page of a wake-up. It stands before the locked screen and shows nothing but the wake-up there; nothing of the chats can be reached from it without unlocking. */
 class MorningActivity : ComponentActivity() {
     private var engine by mutableStateOf<Engine?>(null)
@@ -29,7 +36,7 @@ class MorningActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
-        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        overTheLock()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (!Morning.unlocked(this)) return finishAndRemoveTask()
         setContent {
