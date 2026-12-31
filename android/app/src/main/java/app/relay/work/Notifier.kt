@@ -32,7 +32,7 @@ import app.relay.ui.wokenTitle
 import app.relay.Graph
 import app.relay.MainActivity
 import app.relay.R
-import app.relay.core.Answered
+import app.relay.core.GuessOpened
 import app.relay.core.Guessed
 import app.relay.core.Chained
 import app.relay.core.ChainItem
@@ -359,7 +359,7 @@ class Notifier(private val graph: Graph) {
             is Event.Here -> near(e, x.chat, "here", "An answer", "chat") { "$it is here for you" to "" }
             is Event.Patched -> near(e, x.chat, "patch", "A thank-you", "near") { "$it sewed on a thank-you" to if (s.preview == Preview.ALL) x.patch.text.ifEmpty { PATCH_WORDS[x.patch.kind] } else "" }
             is Guessed -> near(e, x.chat, "guess", "An answer", "chat", R.drawable.ic_help) { "$it has guessed" to if (s.preview == Preview.ALL) (if (x.right) "And was right" else "But was wrong") else "" }
-            is Answered -> near(e, x.chat, "guess", "An answer", "chat", R.drawable.ic_help) { "The answer of $it is open" to if (s.preview == Preview.ALL) (if (x.right) "You were right" else "Not this time") else "" }
+            is GuessOpened -> near(e, x.chat, "guess", "An answer", "chat", R.drawable.ic_help) { "The answer of $it is open" to if (s.preview == Preview.ALL) (if (x.right) "You were right" else "Not this time") else "" }
             is Chained -> near(e, x.chat, "chain", "A word chain", "chain", R.drawable.ic_link, "/${x.id}") { chained(x, it, s.preview == Preview.ALL) }
             is Event.Stuck -> {
                 val hidden = e.tx { chat(x.later.chat) }?.locked != false

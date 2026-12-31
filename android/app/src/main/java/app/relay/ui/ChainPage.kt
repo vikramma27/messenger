@@ -89,7 +89,7 @@ private fun Word(w: ChainItem, dye: Dye, name: String, small: Boolean, modifier:
     // The letter that the next word needs stands out: underlined, not only in colour.
     val text = remember(letters) { buildAnnotatedString { letters.dropLast(1).forEach { append(it) }; withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) { append(letters.last()) } } }
     val style = (if (small) Type.label else Type.body).forText(w.text)
-    Text(text, modifier.semantics { contentDescription = "${w.text}, ${if (w.mine) "from you" else "from $name"}" }.drawBehind { label(Rect(androidx.compose.ui.geometry.Offset.Zero, size), dye.tint, dye.solid, density) }
+    Text(text, modifier.semantics { contentDescription = "${w.text}, ${if (w.mine) "from you" else "from $name"}" }.drawBehind { wordLabel(Rect(androidx.compose.ui.geometry.Offset.Zero, size), dye.tint, dye.solid, density) }
         .padding(horizontal = 13.dp, vertical = if (small) 6.dp else 9.dp), color = Ui.c.text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 

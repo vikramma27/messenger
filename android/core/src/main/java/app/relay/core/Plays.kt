@@ -57,7 +57,7 @@ data class ChainMove(val chain: String, val what: String, val items: List<ChainI
 /** Somebody guessed; [right]: well. */
 data class Guessed(val chat: String, val guid: String, val right: Boolean) : Event
 /** The answer came later than at once, because the phone that had it was away. */
-data class Answered(val chat: String, val guid: String, val right: Boolean) : Event
+data class GuessOpened(val chat: String, val guid: String, val right: Boolean) : Event
 /** The other one added a word ([what] is [ChainItem.WORD]), would like to end, or agreed to it. */
 data class Chained(val chat: String, val id: String, val what: Int, val text: String) : Event
 
@@ -189,7 +189,7 @@ class Plays internal constructor(private val e: Engine) {
         if (b.right !in a.choices.indices || seal(a.choices, b.right, b.salt, a.photo?.hash.orEmpty(), b.key) != a.seal) { keep(m.guid, b.copy(right = -1, salt = "", key = "", thumb = "", said = -1, bad = true)); return }
         if (b.opened == 0L || b.bad) {
             val t = e.now(); keep(m.guid, b.copy(opened = t, bad = false))
-            if (t - b.at > 60_000) after { e.emit(Answered(m.chat, m.guid, b.guess == b.right)) }
+            if (t - b.at > 60_000) after { e.emit(GuessOpened(m.chat, m.guid, b.guess == b.right)) }
         }
         photo(m)
     }

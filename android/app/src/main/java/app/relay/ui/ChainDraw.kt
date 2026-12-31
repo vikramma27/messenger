@@ -61,7 +61,7 @@ internal fun DrawScope.chainThread(path: Path, share: Float, color: Color, w: Fl
 }
 
 /** A word is a label of cloth, sewn on. */
-internal fun DrawScope.label(r: Rect, cloth: Color, seam: Color, k: Float) {
+internal fun DrawScope.wordLabel(r: Rect, cloth: Color, seam: Color, k: Float) {
     drawRoundRect(cloth, r.topLeft, r.size, CornerRadius(12 * k))
     drawRoundRect(seam.copy(alpha = 0.5f), r.topLeft + Offset(3.5f * k, 3.5f * k), Size(r.width - 7 * k, r.height - 7 * k), CornerRadius(9 * k), Stroke(1.3f * k, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * k, 4 * k))))
 }
@@ -86,7 +86,7 @@ internal object ChainPicture {
             drawText(m.measure("A thread of ${words.size} words", title.copy(fontSize = 52.sp, lineHeight = 60.sp, color = dye.onCloth), maxLines = 1), topLeft = Offset(EDGE, 74f))
             drawContext.transform.translate(EDGE, HEAD)
             chainThread(threadOf(l.at), 1f, dye.onCloth.copy(alpha = 0.7f), 3.2f * l.k)
-            words.forEachIndexed { i, w -> val d = if (w.mine) dye else other; val r = l.at[i]; label(r, d.tint, d.solid, l.k); drawText(l.texts[i], Day.text, r.topLeft + Offset(14 * l.k, 9 * l.k)) }
+            words.forEachIndexed { i, w -> val d = if (w.mine) dye else other; val r = l.at[i]; wordLabel(r, d.tint, d.solid, l.k); drawText(l.texts[i], Day.text, r.topLeft + Offset(14 * l.k, 9 * l.k)) }
             drawContext.transform.translate(-EDGE, -HEAD)
         } }
     }

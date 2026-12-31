@@ -220,7 +220,7 @@ private fun Ideas(d: GuessDraft, onChange: (GuessDraft) -> Unit) = Column(vertic
 @Composable
 private fun PhotoPart(photo: String?, onPick: () -> Unit, onDrop: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val c = LocalContext.current; val a = LocalActs.current
-    val seen by produceState<ImageBitmap?>(null, photo) { value = photo?.let { u -> runCatching { Attach.bitmap(c, Uri.parse(u), 720).asImageBitmap() }.getOrElse { a.say("This picture cannot be opened."); onDrop(); null } } }
+    val seen by produceState<ImageBitmap?>(null, photo) { value = photo?.let { u -> try { Attach.bitmap(c, Uri.parse(u), 720).asImageBitmap() } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { a.say("This picture cannot be opened."); onDrop(); null } } }
     Section("A photo with the answer")
     seen?.let { Image(it, "The photo", Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(1.6f).clip(Shape.m), contentScale = ContentScale.Crop) }
     Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
