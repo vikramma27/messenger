@@ -50,6 +50,7 @@ import app.relay.work.Net
 import app.relay.work.Notifier
 import app.relay.work.OtherCalls
 import app.relay.work.Timers
+import app.relay.work.Sos
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -249,6 +250,7 @@ open class Graph(val app: Application) {
         } }
         delivery.start(e)
         strides.start(e)
+        Sos.start(app, e)
         updates.start(e)
         otherCalls.start(e)
         // Connected while the app is on screen (and a moment after), during calls, uploads, live location and after a wake-up.

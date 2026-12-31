@@ -104,7 +104,9 @@ class MainActivity : FragmentActivity() {
         runCatching { getSystemService(android.app.ActivityManager::class.java).appTasks.mapNotNull { it.taskInfo }.any { number(it) == taskId && it.topActivity?.className != mine } }.getOrDefault(true)
     }
     @Suppress("DEPRECATION") private fun number(t: android.app.ActivityManager.RecentTaskInfo) = if (Build.VERSION.SDK_INT >= 29) t.taskId else t.id
-    override fun onPause() { away(); super.onPause() }
+    override fun onPause() { sosKey.drop(); away(); super.onPause() }
+    private val sosKey by lazy { app.relay.work.SosKey(this) }
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sosKey.take(event) || super.dispatchKeyEvent(event)
     private fun away() { if (Build.VERSION.SDK_INT < 33 && (graph.state.value as? Graph.State.Open)?.engine?.settings?.value?.lock == true) { leaving = true; secure() } }
 
     /** Set while a film plays or a video call is at a game table: before Android 12, leaving the app takes it along in a small window from here. */

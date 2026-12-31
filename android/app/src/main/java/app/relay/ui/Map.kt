@@ -330,7 +330,7 @@ internal fun MapPicture(p: Place, modifier: Modifier, live: Boolean = false, onC
 }
 
 @Composable
-private fun Credit(modifier: Modifier, most: Dp? = null) {
+internal fun Credit(modifier: Modifier, most: Dp? = null) {
     val m = (if (most == null) modifier else modifier.widthIn(max = most)).clip(Shape.xs).background(Ui.c.surface.copy(alpha = 0.85f)).padding(horizontal = 6.dp, vertical = 2.dp); val words = "\u00a9 OpenStreetMap contributors"
     if (most == null) Say(words, Type.caption, m, Ui.c.text2) else Whole(words, Type.caption, m, Ui.c.text2, 0.35f) // on a low map it stays one line
 }

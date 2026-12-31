@@ -334,7 +334,7 @@ class Notifier(private val graph: Graph) {
     private suspend fun handle(e: Engine, x: Event) {
         val s = e.settings.value
         when (x) {
-            is Event.Incoming -> if (s.notify) message(e, x.message, x.mention)
+            is Event.Incoming -> if (s.notify && !Sos.heard(app, e, x.message)) message(e, x.message, x.mention)
             is Event.Reacted -> if (!answered.containsKey(x.message.chat) && feels(e, x.message.chat)) { // while an answer has its moment, [answering] tells of it afterwards
                 // The same sign once more is nothing new, and what was seen in the chat meanwhile needs no note.
                 e.chats.unseen(x.message.chat).first().firstOrNull { it.guid == x.message.guid && it.who == x.who }?.let { echo(e, it.chat, it.at) }
@@ -517,6 +517,7 @@ class Notifier(private val graph: Graph) {
     /** After the phone started again Android has forgotten every notification: the unread chats are shown once more, quietly. */
     suspend fun restore(e: Engine) {
         if (!e.settings.value.notify) return
+        Sos.restore(app, e)
         for (c in e.tx { chats() }.filter { it.unread > 0 }.sortedBy { it.lastAt }) {
             if (!heard(e, c, c.mentions > 0) || showing(c.id)) continue
             val t = talkOf(e, c.id) ?: continue
@@ -576,6 +577,7 @@ class Notifier(private val graph: Graph) {
         val b = base(channelOf(chat, s), if (level == Preview.NOTHING) app.getString(R.string.app_name) else title, "", chat.id, at = newest?.at ?: list.last().first.at)
         if (echoes.isNotEmpty()) b.extras.putLong(SINCE, began[chat.id] ?: t.echoes.first().at)
         b.setCategory(NotificationCompat.CATEGORY_MESSAGE).setNumber(list.size).setGroup(GROUP)
+        if (Sos.hushed(app)) b.setSilent(true) // a phone that rings now could betray whoever sent an SOS with it
         if (quiet) b.setSilent(true).setOnlyAlertOnce(true) else if (once) b.setOnlyAlertOnce(true)
         val count = (if (list.size == 1) "New message" else "${list.size} new messages") + when (t.echoes.size) { 0 -> ""; 1 -> ", new reaction"; else -> ", ${t.echoes.size} new reactions" }
         // What the summary of several chats may say about this one.
@@ -801,7 +803,7 @@ class Notifier(private val graph: Graph) {
     internal fun sending(straight: Boolean) = (if (straight) "Large file" else "Sending").let { title ->
         base(ONGOING, title, "", shown = title, sign = if (straight) R.drawable.ic_sync else R.drawable.ic_upload).of(4).own(if (straight) "From phone to phone" else "Files are on their way", if (straight) "It goes straight from phone to phone" else null) }
     /** The own location is shared; [dark]: the phone itself has switched its location off. */
-    internal fun place(dark: Boolean) = base(ONGOING, if (dark) "Your location is switched off" else "Sharing your location", "", shown = PlaceService.PUBLIC, sign = R.drawable.ic_location_on).of(3)
+    internal fun place(dark: Boolean, waits: Boolean = false) = if (waits) base(ONGOING, "Looking for your location", "", shown = "Looking for your location", sign = R.drawable.ic_location_on).of(3) else base(ONGOING, if (dark) "Your location is switched off" else "Sharing your location", "", shown = PlaceService.PUBLIC, sign = R.drawable.ic_location_on).of(3)
         .own(if (dark) "Switch it on to go on" else "In the chat you chose", if (dark) "The others see where you were last. Switch location on to go on." else "Only with the chat you chose")
     internal fun placeEnded() = base(REMIND, "Sharing has stopped", "", shown = "Location sharing has stopped", sign = R.drawable.ic_location_on).own("Share it again", "Android did not let the app go on sharing your location. Share it again from the chat.")
     internal fun backup(title: String, text: String) = base(QUIET, title, "", open = "backup", shown = title, sign = R.drawable.ic_backup).own("See Backup in Settings", text)
@@ -841,7 +843,7 @@ class Notifier(private val graph: Graph) {
     /** Whether Android shows what goes to this channel: notifications allowed for the app and the channel not switched off. */
     fun allowed(channel: String) = manager.areNotificationsEnabled() && manager.getNotificationChannel(now(channel))?.importance != NotificationManager.IMPORTANCE_NONE
 
-    fun clear(chat: String) { drop(chat); began.remove(chat); rang.remove(chat); listOf("r-", "f-", "m-", "n-").forEach { drop(it + chat) }; summary(without = chat) } // the chat shows the missed call as well
+    fun clear(chat: String) { drop(chat); began.remove(chat); rang.remove(chat); listOf("r-", "f-", "m-", "n-", "sos-").forEach { drop(it + chat) }; summary(without = chat) } // the chat shows the missed call as well
     fun cancel(tag: String) = drop(tag)
 
     fun intent(target: String) = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("open:$target")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

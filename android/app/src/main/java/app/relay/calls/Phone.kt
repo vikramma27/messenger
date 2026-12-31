@@ -51,6 +51,7 @@ import app.relay.work.Tone
 import app.relay.work.Voice
 import app.relay.work.Volume
 import app.relay.work.Woven
+import app.relay.work.Sos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -284,7 +285,7 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
         if (audio.ringerMode == AudioManager.RINGER_MODE_SILENT) return
         val m = app.getSystemService(NotificationManager::class.java)
         if (m.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return // "do not disturb": only the notification, which Android judges itself
-        if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) sing()
+        if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL && !Sos.hushed(app)) sing()
         @Suppress("DEPRECATION") val v = app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         if (v.hasVibrator()) { v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 220, 500, 1_800), 0)); buzz = v }
     }

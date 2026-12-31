@@ -91,6 +91,10 @@ sealed interface Page : NavKey {
     @Serializable data object Devices : Page
     @Serializable data object Backup : Page
     @Serializable data object Vault : Page
+    /** The silent SOS: its setup, and what runs. [safe]: comes with the question whether this person is safe. */
+    @Serializable data class Sos(val safe: Boolean = false) : Page
+    /** The SOS that somebody sent. */
+    @Serializable data class SosSeen(val chat: String) : Page
     @Serializable data class Game(val room: String, val secret: String = "") : Page
     @Serializable data class NewGame(val kind: String, val chat: String? = null) : Page
     /** Every game score with one person. */
@@ -105,7 +109,7 @@ sealed interface Page : NavKey {
 val Page.ofChat: String? get() = when (this) {
     is Page.Talk -> chat; is Page.Info -> chat; is Page.Members -> chat; is Page.Gallery -> chat; is Page.Recordings -> chat; is Page.Safety -> who; is Page.Viewer -> chat; is Page.EditGroup -> chat
     is Page.Together -> chat; is Page.OneList -> chat; is Page.Journal -> chat; is Page.Nudge -> chat; is Page.Wake -> chat; is Page.Near -> chat; is Page.Then -> chat; is Page.Waiting -> chat; is Page.PickPlace -> chat; is Page.GiveCard -> chat; is Page.Meeting -> chat
-    is Page.Sketch -> chat; is Page.Camera -> chat; is Page.WalkSeen -> chat; is Page.HeadToHead -> with; is Page.NewGame -> chat
+    is Page.Sketch -> chat; is Page.Camera -> chat; is Page.WalkSeen -> chat; is Page.SosSeen -> chat; is Page.HeadToHead -> with; is Page.NewGame -> chat
     else -> null
 }
 

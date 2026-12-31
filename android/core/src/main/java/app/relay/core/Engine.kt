@@ -182,6 +182,7 @@ class Engine(
     val nears = Nears(this)
     /** Old profile pictures: one's own, and those of contacts who allow it. */
     val faces = Faces(this)
+    val sos = Soses(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)
