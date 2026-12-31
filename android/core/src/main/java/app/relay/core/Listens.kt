@@ -224,7 +224,7 @@ class Listens internal constructor(private val e: Engine) {
             "here" -> if (same) keep(chat, b.copy(knows = true))
             "join" -> if (same && b.inside && b.open(e.now())) {
                 // Told anew on this phone's clock as it is now: what an earlier run of the app said may be off by a little.
-                val now = view(chat, b, got); val at = later(b)
+                val now = view(chat, b, got); val at = b.state.at + 1 // no press of its own: what the other one presses right after joining is later
                 val x = b.copy(partner = device, knows = true, refused = false, state = now.copy(at = at, by = name, place = if (now.playing && now.since <= got) now.placeAt(got, b.track(now.track)?.millis ?: 0) else now.place, since = if (now.playing && now.since <= got) got else now.since), pressed = maxOf(b.pressed, e.now()))
                 links.update { it - chat }; keep(chat, x); post(c, whole(chat, x, "in", device)); after { e.emit(Event.Listen(chat, "came")) }
             } else if (b.room == s.room && !(same && b.open(e.now()))) post(c, ListenSign("gone", s.room, to = device))

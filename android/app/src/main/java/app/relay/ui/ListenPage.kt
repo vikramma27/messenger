@@ -132,7 +132,7 @@ internal fun ListenStrip(chat: String, name: String) {
 
 /** Two people, one spool: both hear the same music at the same moment. */
 @Composable
-fun ListenPage(chat: String) {
+fun ListenPage(chat: String) = Dyed(chat) {
     val a = LocalActs.current; val nav = LocalNav.current; val e = a.engine
     val all by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
     val item = all.find { it.chat.id == chat }; val name = item?.shown ?: "Your contact"
@@ -162,7 +162,7 @@ private fun ColumnScope.Closed(name: String, b: ListenBook, onPick: () -> Unit) 
 
 @Composable
 private fun ColumnScope.Invited(chat: String, name: String, b: ListenBook) {
-    val a = LocalActs.current; val me by a.engine.me.collectAsStateWithLifecycle(); val own = b.by == me?.id
+    val a = LocalActs.current; val me by a.engine.me.collectAsStateWithLifecycle(); val own = b.by == me?.id || b.partner != 0 // was in it before
     Say(if (own) "The room is still open. You left it" else "$name invites you to listen together", Type.title, Modifier.padding(horizontal = 20.dp).fillMaxWidth(), align = TextAlign.Center)
     Say("You both hear the same music at the same moment, and either of you can pause it or move it. It plays from your phone's own sound.", Type.body, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     var busy by remember { mutableStateOf(false) }
@@ -209,7 +209,8 @@ private fun Told(chat: String, name: String, b: ListenBook) {
     val n = room.now.collectAsStateWithLifecycle().value?.takeIf { it.chat == chat } ?: return
     val links by e.listens.links.collectAsStateWithLifecycle(); val l = links[chat] ?: ListenLink()
     val calls by a.graph.calls.busy.collectAsStateWithLifecycle()
-    var asks by remember { mutableStateOf(false) }; LaunchedEffect(calls, n.hush) { asks = calls && room.asksHeadphones() }
+    val way by a.graph.calls.route.now.collectAsStateWithLifecycle()
+    var asks by remember { mutableStateOf(false) }; LaunchedEffect(calls, n.hush, way) { asks = calls && room.asksHeadphones() }
     val sound = remember { c.getSystemService(AudioManager::class.java) }
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {

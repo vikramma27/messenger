@@ -120,8 +120,8 @@ class ListenAppTest {
     }
 
     @Test fun musicIsChosenFromTheChatAndAStreamingServiceIsNot() {
-        song(b, app.phone.id, "First.mp3"); song(b, app.phone.id, "Second.mp3"); go(Page.Listen(b.id)); rule.see("Their terms do not allow it"); rule.tap("Choose music"); rule.see("From this chat"); rule.see("From this phone"); rule.shot("room-7-choose")
-        rule.tap("First"); rule.holds("open") { mine().inside }; rule.tap("Add music"); rule.see("From this chat"); rule.tap("Second"); rule.holds("two tracks, on both") { mine().tracks.size == 2 && theirs().tracks.size == 2 }
+        song(b, app.phone.id, "First.mp3"); song(b, app.phone.id, "Second.mp3"); go(Page.Listen(b.id)); rule.see("Their terms do not allow it"); rule.tap("Choose music"); rule.see("FROM THIS CHAT"); rule.see("From this phone"); rule.shot("room-7-choose")
+        rule.tap("First"); rule.holds("open") { mine().inside }; rule.tap("Add music"); rule.see("FROM THIS CHAT"); rule.tap("Second"); rule.holds("two tracks, on both") { mine().tracks.size == 2 && theirs().tracks.size == 2 }
         rule.work { b.e.listens.join(app.phone.id) }
         rule.tap("Next track"); rule.holds("the next one, on both") { theirs().state.track == mine().tracks[1].key }; rule.shot("room-8-two")
     }

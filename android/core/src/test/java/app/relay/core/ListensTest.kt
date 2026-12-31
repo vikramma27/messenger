@@ -104,6 +104,10 @@ class ListensTest {
         a.e.listens.play(b.id); a.e.chats.send(b.id, "Mark"); until("read") { b.text(a.id).any { it.body == "Mark" } }; assertTrue("a press is no new invitation", b.room(a).over)
         a.e.listens.invite(b.id); until("invited again") { b.room(a).open(b.e.now()) }; assertFalse(a.room(b).refused)
     }
+    @Test fun aPressRightAfterJoiningCounts() = runBlocking {
+        val (a, b) = pair(); val g = a.song(b); a.e.listens.start(b.id, g); until("invited") { b.room(a).open(b.e.now()) }; b.e.listens.join(a.id); b.e.listens.play(a.id)
+        until("both inside") { a.room(b).partner != 0 && b.room(a).partner != 0 }; a.e.chats.send(b.id, "Mark"); until("read") { b.text(a.id).any { it.body == "Mark" } }; same(a, b); assertTrue("it plays on both", a.room(b).state.playing)
+    }
     @Test fun anInvitationTakenBackIsGone() = runBlocking {
         val (a, b) = pair(); val g = a.song(b); a.e.listens.start(b.id, g); until("invited") { b.room(a).open(b.e.now()) }; a.e.listens.leave(b.id); until("gone") { b.room(a).over }
     }
