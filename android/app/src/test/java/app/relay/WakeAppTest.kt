@@ -7,6 +7,7 @@ import android.content.Intent
 import android.media.MediaDataSource
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
@@ -118,6 +119,8 @@ class WakeAppTest {
 
     private fun titles() = notes.activeNotifications.map { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() }
     private fun loud() = notes.activeNotifications.firstOrNull { it.tag == "wc-${b.id}" }?.notification
+    /** The app draws its buttons itself; a watch gets the same ones. */
+    private fun buttons(n: Notification) = NotificationCompat.WearableExtender(n).actions
     /** I ask Host with "call if nobody answers", and Host agrees. */
     private fun iAsk(): String { val id = rule.work { e.wakes.ask(b.id, 360, Repeat.ONCE, 0, tomorrow.toEpochDay(), text = "The train", call = true) }; waitFor("there") { b.e.dao.wake(id) != null }; rule.work { b.e.wakes.agree(id, true); b.e.wakes.plan(System.currentTimeMillis()) }; waitFor("agreed") { mine(id).yes == Yes.YES && e.dao.wake(id)!!.zone.isNotEmpty() }; return id }
 
@@ -144,10 +147,10 @@ class WakeAppTest {
         waitFor("it is told") { titles().contains("Host did not answer the wake-up") }
         // The morning of the test lies in the future: the clock of the word is what counts for "a moment ago".
         val x = mine(id); rule.work { e.tx { put(x.copy(start = LocalDate.now().toEpochDay() - 1, at = 1, stateAt = e.now())); put(Kv("wakeMore/$id", """{"call":true}""".encodeToByteArray())) }; assertTrue(e.wakes.callNow(id, e.now())); assertFalse("once", e.wakes.callNow(id, e.now())); app.graph.notifier.ringFor(e, mine(id), false) }
-        val n = loud()!!; assertTrue(n.flags and Notification.FLAG_INSISTENT != 0); assertEquals(60_000L, n.timeoutAfter); assertEquals(listOf("Call now", "Not now"), n.actions.map { it.title.toString() }); assertNull("no call began", app.graph.calls.now.value)
-        app.sendBroadcast(shadowOf(n.actions[1].actionIntent).savedIntent); waitFor("quiet") { loud() == null }; assertTrue("the quiet note stays", titles().contains("Host did not answer the wake-up"))
+        val n = loud()!!; assertTrue(n.flags and Notification.FLAG_INSISTENT != 0); assertEquals(60_000L, n.timeoutAfter); assertEquals(listOf("Call now", "Not now"), buttons(n).map { it.title.toString() }); assertNull("no call began", app.graph.calls.now.value)
+        app.sendBroadcast(shadowOf(buttons(n)[1].actionIntent).savedIntent); waitFor("quiet") { loud() == null }; assertTrue("the quiet note stays", titles().contains("Host did not answer the wake-up"))
         rule.work { app.graph.notifier.ringFor(e, mine(id), true) }; assertTrue("No word from the phone of Host" in titles()); rule.work { e.chats.change(b.id) { it.copy(locked = true) }; app.graph.notifier.ringFor(e, mine(id), false) }
-        assertEquals("a hidden chat: no name and no button that calls", listOf("Not now"), loud()!!.actions.map { it.title.toString() }); assertTrue("Host" !in loud()!!.extras.toString())
+        assertEquals("a hidden chat: no name and no button that calls", listOf("Not now"), buttons(loud()!!).map { it.title.toString() }); assertTrue("Host" !in loud()!!.extras.toString())
     }
 
     /** What the one who sleeps reads before saying yes, and the switch of the other one. */
