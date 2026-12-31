@@ -277,6 +277,7 @@ fun CallStrip(graph: Graph) {
         Say(x.name, Type.label, Modifier.weight(1f), Ui.c.onSuccess, 1)
         val reel by graph.tape.now.collectAsStateWithLifecycle()
         reel?.takeIf { it.call == x.id }?.let { ReelSign(x, it, Ui.c.onSuccess, Ui.c.onSuccess, Ui.c.onSuccess.copy(alpha = 0.55f), wide = 24.dp) }
+        if (x.readBy.isNotEmpty() || x.captions.step != Written.Step.OFF) Glyph(R.drawable.ic_text_fields, size = 18.dp, tint = Ui.c.onSuccess, label = if (x.readBy.isNotEmpty()) "${x.name} has captions on" else "Captions are on")
         Say(if (x.sharing) "Sharing your screen" else status(x).substringBefore(" ·"), Type.caption, color = Ui.c.onSuccess, lines = 1)
     }
 }
@@ -310,7 +311,7 @@ fun CallScreen(c: Call, small: Boolean, refused: Boolean, onAnswer: (Boolean) ->
         when {
             c.stage == Stage.ASKING -> Incoming(c, onAnswer)
             c.stage == Stage.OVER -> Over(c)
-            else -> Talking(c, filmed, onCamera, onShare, onShrink, onTable)
+            else -> Banded(c) { Talking(c, filmed, onCamera, onShare, onShrink, onTable) }
         }
         if ((refused || c.denied.isNotEmpty()) && c.stage != Stage.OVER) Denied(c, Modifier.align(Alignment.TopCenter))
     } } }
@@ -876,7 +877,7 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
     var seen by remember { mutableStateOf(false) } // what the others see: front, back, or the screen
     val tick = app.relay.ui.haptics()
     val told = rememberTold()
-    val open = pick || more || games || seen || adding != null // every sheet below
+    val open = pick || more || games || seen || adding != null || c.captions.sheet // every sheet below
     LaunchedEffect(open) { onBusy(open) }
     val p = Ui.c
     fun home(target: String) { context.startActivity(a.graph.notifier.intent(target)) }
@@ -914,6 +915,7 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
     if (pick) Sheet({ pick = false }) { Say("Sound from", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); ways.forEach { w -> Choice(w.name, null, w == way) { pick = false; calls.route.choose(w) } } }
     if (more) Sheet({ more = false }) {
         if (c.since > 0) { val runs = taping(c) != null; Item(if (runs) "Stop recording" else "Record this call", if (runs) "The call goes on. What is recorded stays." else "Only on this phone. The others are not told.", if (runs) R.drawable.ic_stop else R.drawable.ic_record) { more = false; if (runs) a.graph.tape.hand(c, false) else told { a.graph.tape.hand(c, true) } } }
+        CaptionItem(c) { more = false }
         Item("Open the chat", "The call goes on", R.drawable.ic_chat_bubble) { more = false; home("chat/${c.chat}") }
         c.table?.takeIf { openAsk(c) == null && c.atTable == null }?.let { t -> Item("Back to the ${app.relay.ui.gameName(t.kind)} table", "The call goes on at the table", R.drawable.ic_casino) { more = false; onTable(t.room) } }
         Item("Play a game together", "Everybody in the call is asked to sit down. The call goes on at the table.", R.drawable.ic_casino) { more = false; games = true }
@@ -922,6 +924,7 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
         if (c.sharing) Item("Stop sharing your screen", null, R.drawable.ic_screen_share) { more = false; onShare(false) }
         if (c.many) c.others.forEach { s -> Item(s.name, if (s.rests) "Weak connection, picture paused" else if (s.weak) "Weak connection" else if (s.held) "On hold" else if (s.muted) "Muted" else "In the call", R.drawable.ic_person) }
     }
+    CaptionSheet(c)
     if (games) Sheet({ games = false }, own = true) {
         Say("Play over the call", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -996,5 +999,6 @@ internal fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Ui.dye.cloth
     if (s != null) Film(s.picture, false, Modifier.watching(s.picture, LocalActs.current.graph.calls::shows).fillMaxSize())
     else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { Avatar(c.key, c.name, c.face, 56.dp, group = c.group); Text(if (c.sharing) "Sharing your screen" else status(c).substringBefore(" ·"), color = Color.White, style = Type.caption) }
     openAsk(c)?.let { Text("Asked to play", Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.caption) }
+    if (c.readBy.isNotEmpty()) Glyph(R.drawable.ic_text_fields, Modifier.align(Alignment.TopEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(4.dp), 16.dp, Color.White, "${c.name} has captions on")
     if (c.sharing && s != null) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(10.dp).clip(Shape.full).background(Ui.c.danger).semantics { contentDescription = "Sharing your screen" })
 }

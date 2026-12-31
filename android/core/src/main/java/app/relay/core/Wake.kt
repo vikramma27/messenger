@@ -12,7 +12,7 @@ object Wake {
     const val URGENT = 2
 
     /** Call signals that only matter to phones already in the call; every other one rings, or stops the ringing everywhere. */
-    private val IN_CALL = setOf("offer", "answer", "ice", "state", "live", "small", "table", "muted", "camera")
+    private val IN_CALL = setOf("offer", "answer", "ice", "state", "live", "small", "table", "muted", "camera", "captions", "captions-seen")
 
     fun of(body: Content): Int = when (body) {
         is Receipts, is Heard, is Typing, is Presence, is StorySeen, is PlaceMove, is ProfileCard, is SyncContact, is Have, is Resend -> NEVER

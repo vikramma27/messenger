@@ -564,6 +564,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         val x = Rig.mic(c)
         try { x.start() } catch (_: Exception) { x.cancel(); acts.say("The microphone is in use by another app."); return false }
         r = x
+        quiets = acts.engine.settings.value.lessNoise && Rig.quiet(c); if (quiets) x.calm(true)
         runCatching { audio?.requestAudioFocus(hold) }
         paused = false; loud.clear(); count = 0; slide = Offset.Zero; millis = 0
         step = if (lock) Step.LOCKED else Step.HOLDING
@@ -572,12 +573,17 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
             while (r === x) {
                 level = level * 0.5f + x.level() * 0.5f; millis = x.millis
                 if (!paused) { loud += level; if (loud.size > 48) loud.removeAt(0); count++ }
+                if (quiets && x.uncalm) { quiets = false; acts.say("This phone's filter against noise did not start. Your voice is recorded as it is.") }
                 if (x.millis > LONGEST) { review(); acts.say("A voice message can be 15 minutes long. Listen to it and send it.") }
                 delay(50)
             }
         }
         return true
     }
+
+    /** Its filter was asked for. */
+    private var quiets = false
+    fun calm(on: Boolean) { quiets = on; r?.calm(on) }
 
     fun lock() { if (step == Step.HOLDING) { step = Step.LOCKED; slide = Offset.Zero; tap.play(Tap.LOCK) } }
     fun hold() { val x = r ?: return; if (paused) x.resume() else x.pause(); paused = !paused }
@@ -776,7 +782,10 @@ private const val LET_GO = "Let go to cancel"
 
 /** Hands free: throw away, pause, stop to listen first, or send. */
 @Composable
-private fun RecordingBar(r: Recording) = Row(Modifier.fillMaxWidth().arrive().padding(start = 4.dp, end = KEY_END, top = 6.dp, bottom = 10.dp).heightIn(min = 52.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+private fun RecordingBar(r: Recording) = Column(Modifier.fillMaxWidth().arrive()) { LessNoise(r::calm); RecordingLine(r) }
+
+@Composable
+private fun RecordingLine(r: Recording) = Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = KEY_END, top = 6.dp, bottom = 10.dp).heightIn(min = 52.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
     val c = Ui.c
     IconBtn(R.drawable.ic_delete, "Delete the recording", tint = c.danger) { r.cancel() }
     Text(length(r.millis), color = if (r.paused) c.text2 else c.text, style = Type.meta.copy(fontSize = Type.bodySmall.fontSize))

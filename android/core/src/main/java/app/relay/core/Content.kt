@@ -203,7 +203,7 @@ data class CallSignal(
     val device: Long = 0, val muted: Boolean = false, val camera: Boolean = false,
     /** "table": a game table set up from the call, for everybody in it. */
     val table: GameInvite? = null,
-    /** What the app that says this can do in a call; 0: version 1.1.0 or older, which holds up to six people and films with up to four. */
+    /** What the app that says this can do in a call; 0: version 1.1.0 or older, which holds up to six people and films with up to four; 2: it shows when what is said is written down as captions. */
     val can: Int = 0,
     /** The call waits at the one who says this, for instance behind an ordinary phone call. Older apps read [muted], which is said with it. */
     val held: Boolean = false,

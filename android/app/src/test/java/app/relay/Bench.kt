@@ -31,6 +31,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import app.relay.ai.Assistant
 import app.relay.ai.Catalogue
 import app.relay.calls.Calls
+import app.relay.calls.Captions
 import app.relay.core.Between
 import app.relay.core.Engine
 import app.relay.core.FolderShelf
@@ -148,6 +149,10 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     val players = java.util.concurrent.CopyOnWriteArrayList<ReelPlayback>()
     @Volatile var canFilm = true
     override val tape by lazy { Tape(this, reels, ::PlainCoder, { w, time, rests, failed -> if (canFilm) FakeFilm(w, time, rests, failed).also { films += it } else null }, { g -> Listen(g) { _, open -> ReelPlayback(open).also { players += it } } }) }
+    /** Understands what a test tells it to, and never a real voice. */
+    val ears = FakeEars()
+    @Volatile var tired: String? = null
+    override val captions by lazy { Captions(this, ears) { tired } }
     override val freeSets by lazy { FreeSets(app, packSite) }
     /** Google's wake-up signal, played by a test: off unless a test switches it on (then the app behaves as with Google services). */
     override val pusher = FakePush()

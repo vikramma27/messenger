@@ -70,8 +70,12 @@ class FakeMic(private val c: Context) : Mic {
         return Triple(f, t, Recorder.wave(listOf(10, 60, 90, 40, 70, 20)))
     }
     override fun cancel() { since = 0 }
+    /** What the filter against noise was asked for, in its order; [uncalm]: it does not start. */
+    val calms = CopyOnWriteArrayList<Boolean>()
+    override fun calm(on: Boolean) { calms += on }
+    override val uncalm get() = refuses && calms.lastOrNull() == true
 
-    companion object { val all = CopyOnWriteArrayList<FakeMic>() }
+    companion object { val all = CopyOnWriteArrayList<FakeMic>(); @Volatile var refuses = false }
 }
 
 /** Puts the quiet parts in before anything plays or records. */
@@ -81,6 +85,7 @@ fun quietRig(): FakeEar {
     Rig.sound = { FakeSound() }
     Rig.mic = { FakeMic(it) }
     Rig.ear = { ear }
+    Rig.quiet = { false }; FakeMic.refuses = false
     Rig.listen = { null }
     return ear
 }

@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import app.relay.calls.Captions
 import app.relay.work.Updates
 import app.relay.work.Morning
 import app.relay.ai.Assistant
@@ -147,6 +148,8 @@ open class Graph(val app: Application) {
     open val cables: Cables? by lazy { RtcCables(app) }
     /** Records calls on this phone, if the person wants it. */
     open val tape by lazy { Tape(this) }
+    /** What the other person says in a call, as words on this phone. */
+    open val captions by lazy { Captions(this) }
     open val assistant by lazy { Assistant(this) }
     /** The two free sets of stickers; tests give them a website of their own. */
     open val freeSets by lazy { FreeSets(app) }

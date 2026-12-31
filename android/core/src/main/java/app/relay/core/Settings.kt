@@ -46,6 +46,7 @@ data class Settings(
     val lockClosed: Boolean = false, // the note about it was closed: quiet until it was allowed once more
     val callSaver: Int = 0, // calls use less data: 0 never, 1 on mobile data, 2 always
     val callWifi: Boolean = false, // video in calls only on Wi-Fi
+    val callTongue: String = "", // the language of captions in calls, "ta" or "en"; empty: the one of the phone
     val groupRing: Int = 0, // who rings this phone in groups: 0 everybody in the group, 1 only contacts
     // recording calls, on this phone only
     val recordVoice: Int = Recorded.NEVER,
@@ -63,6 +64,7 @@ data class Settings(
     val enterSends: Boolean = false,
     val swipeReply: Boolean = true,
     val showStatus: Boolean = true,
+    val lessNoise: Boolean = false, // voice messages go through the phone's own filter while they are recorded
     val transcripts: Boolean = false, // show the text of voice messages at once
     val vaultHidden: Boolean = false, // the vault also opens from the app's name
     val stickerHints: Boolean = true, // a short word such as "ok" in the field: a row of fitting stickers above it
