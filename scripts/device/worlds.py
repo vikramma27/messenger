@@ -37,7 +37,7 @@ def shapes():
     import album; album.hold('You: Voice message'); shot('worlds-4-menu'); album.press('See it as shapes'); time.sleep(3)
     for k in ('Rings', 'Hills', 'Sparks', 'Cloth', 'Bells', 'Knot'):
         if tapif(k, exact=True): time.sleep(1.5); shot('worlds-4-' + k.lower())
-    tapif('Play', exact=True); drawn(A, 'the shapes'); tapif('Got it', exact=True); tapif('Show the buttons'); tap('Make a video'); time.sleep(4); shot('worlds-4-takes'); tapif('Finish the video'); see('Your video is ready', 180); shot('worlds-4-ready'); tap('Save it on this phone'); time.sleep(4); print(words()[-10:])
+    tapif('Play', exact=True); drawn(A, 'the shapes'); tapif('Got it', exact=True); time.sleep(1); find('Make a video') or tap('moved by the sound'); tap('Make a video'); time.sleep(4); shot('worlds-4-takes'); tapif('Finish the video'); see('Your video is ready', 180); shot('worlds-4-ready'); tap('Save it on this phone'); time.sleep(4); print(words()[-10:])
     f = [l for l in sh("find /sdcard -name '*.mp4' -mmin -5", ok=False).splitlines() if l.strip()]; assert f, 'no video on the phone'; to = emu.OUT + 'shapes.mp4'; adb('pull', f[-1].strip(), to)
     p = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_name,width,height,nb_frames,duration', '-of', 'compact', to], capture_output=True, text=True); print('   the video:', p.stdout.strip() or p.stderr[-300:], flush=True); assert 'h264' in p.stdout or 'hevc' in p.stdout, 'no picture in the video'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', to, '-vf', 'fps=1,scale=240:-1,tile=6x1', '-frames:v', '1', emu.OUT + 'worlds-4-film.png'])

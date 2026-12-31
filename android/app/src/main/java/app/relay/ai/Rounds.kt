@@ -17,7 +17,7 @@ class Rounds(private val habits: Habits) {
     /** Where something was written: a place without a name, and whether this person had just come there. */
     class Where(val place: Int, val fresh: Boolean, /** When they were first seen there, which is when a chat was opened; 0: not known. */ val since: Long = 0, /** When they were last seen elsewhere: they came at some time between the two. */ val after: Long = 0) {
         /** Just come, and not perhaps hours ago without opening a chat. */
-        val sure get() = fresh && (since == 0L || after == 0L || since - after <= 60 * 60_000L)
+        val sure get() = fresh && (since == 0L || after == 0L || since - after <= 90 * 60_000L)
     }
     /** Something was written somewhere, in whatever chat: this person was at [place] then. */
     class Seen(val at: Long, val place: Int)
