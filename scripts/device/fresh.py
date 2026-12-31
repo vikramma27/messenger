@@ -46,6 +46,7 @@ def room():
     home(B); tap('Local User', exact=True); time.sleep(2); shot('fresh-room-5-invited'); tapif('Look', exact=True); see('Join', 90); tap('Join', exact=True); time.sleep(6); shot('fresh-room-6-joined'); print('B:', words()[:20])
     from spool import players as playing; tap('Play for both', exact=True)
     until('a player runs', playing, 20); print('players that run:', playing())
+    assert not find('00:00 long'), 'the length of the song is not known'; e2e.down('Leave the room')
     tap('Leave the room'); time.sleep(3); shot('fresh-room-7-left'); front(A); time.sleep(2); shot('fresh-room-8-alone'); tapif('Leave the room'); time.sleep(1)
 
 def guess():

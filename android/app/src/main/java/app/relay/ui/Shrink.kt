@@ -114,7 +114,7 @@ object Shrink {
 
     /** Width and height as the video is seen, its turn included. */
     fun seen(c: Context, u: Uri): Pair<Int, Int> = runCatching {
-        android.media.MediaMetadataRetriever().use { m ->
+        reading { m ->
             m.setDataSource(c, u)
             val w = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
             val h = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0

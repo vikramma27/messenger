@@ -477,7 +477,7 @@ private suspend fun bringIn(c: Context, v: Vault, u: Uri, folder: Long) = withCo
     var w = 0; var h = 0; var millis = 0L; var small: ByteArray? = null
     val kind = when { p.mime.startsWith("image/") -> VaultKind.PHOTO; p.mime.startsWith("video/") -> VaultKind.VIDEO; else -> VaultKind.DOCUMENT }
     if (kind == VaultKind.PHOTO) runCatching { Attach.bitmap(c, u, 320) }.getOrNull()?.let { w = it.width; h = it.height; small = Attach.thumb(it, 320) }
-    if (kind == VaultKind.VIDEO) runCatching { MediaMetadataRetriever().use { m -> m.setDataSource(c, u); millis = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0; m.getFrameAtTime(0)?.let { w = it.width; h = it.height; small = Attach.thumb(it, 320) } } }
+    if (kind == VaultKind.VIDEO) runCatching { reading { m -> m.setDataSource(c, u); millis = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0; m.getFrameAtTime(0)?.let { w = it.width; h = it.height; small = Attach.thumb(it, 320) } } }
     local { v.addFile(kind, p.name, p.mime, folder, w, h, millis, small) { o -> (c.contentResolver.openInputStream(u) ?: throw java.io.FileNotFoundException("no file")).use { it.copyTo(o, 1 shl 16) } } }
 }
 

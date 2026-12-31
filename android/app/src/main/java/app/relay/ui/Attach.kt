@@ -24,6 +24,9 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 
+/** Asks Android about a film or a sound. "use" would not do: it closes with a call that this reader has only since Android 10, and on Android 8 and 9 the answer would be lost to the error. */
+internal inline fun <T> reading(ask: (MediaMetadataRetriever) -> T): T { val m = MediaMetadataRetriever(); try { return ask(m) } finally { runCatching { m.release() } } }
+
 /**
  * Turns what a person picks into encrypted attachments. Photos are drawn again, which makes them
  * smaller and leaves out the place, time and camera that phones write into them.
@@ -83,7 +86,7 @@ object Attach {
     fun placed(c: Context, p: Picked): Boolean = runCatching {
         when (p.kind) {
             FileKind.IMAGE -> c.contentResolver.openInputStream(p.uri)?.use { ExifInterface(it).getLatLong(FloatArray(2)) } == true
-            FileKind.VIDEO, FileKind.AUDIO -> MediaMetadataRetriever().use { it.setDataSource(c, p.uri); !it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION).isNullOrBlank() }
+            FileKind.VIDEO, FileKind.AUDIO -> reading { it.setDataSource(c, p.uri); !it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION).isNullOrBlank() }
             else -> false
         }
     }.getOrDefault(false)
@@ -179,9 +182,17 @@ object Attach {
     /** Up to so many dots the whole picture is tried. */
     private const val SMALL = 700_000L
 
+    /** How long a sound is, in milliseconds; 0 when nobody can say. Where the first reader knows no length, the second one is asked. */
+    internal fun soundLength(c: Context, u: Uri): Long =
+        runCatching { reading { it.setDataSource(c, u); it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() } }.getOrNull()?.takeIf { it > 0 }
+            ?: runCatching {
+                val x = android.media.MediaExtractor()
+                try { x.setDataSource(c, u, null); (0 until x.trackCount).map(x::getTrackFormat).maxOfOrNull { if (it.containsKey(android.media.MediaFormat.KEY_DURATION)) it.getLong(android.media.MediaFormat.KEY_DURATION) / 1000 else 0 } } finally { x.release() }
+            }.getOrNull() ?: 0
+
     /** How long a video is, in milliseconds; 0 when nobody can say. */
     suspend fun length(c: Context, u: Uri): Long = withContext(Dispatchers.IO) {
-        runCatching { MediaMetadataRetriever().use { it.setDataSource(c, u); it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() } }.getOrNull() ?: 0
+        runCatching { reading { it.setDataSource(c, u); it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() } }.getOrNull() ?: 0
     }
 
     /** What the person drew, wrote, blurred, turned and cut on a photo. It stays in layers until it is sent. */
@@ -228,7 +239,7 @@ object Attach {
     /** A frame of a video, at most [side] on its longer side. */
     suspend fun frame(c: Context, u: Uri, side: Int, at: Long = 0): Bitmap? = withContext(Dispatchers.IO) {
         runCatching {
-            MediaMetadataRetriever().use { m ->
+            reading { m ->
                 m.setDataSource(c, u)
                 if (Build.VERSION.SDK_INT >= 27) m.getScaledFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, side, side)
                 else m.getFrameAtTime(at * 1000)?.let { b -> val k = minOf(1f, side.toFloat() / maxOf(b.width, b.height)); if (k < 1) Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) else b }
@@ -248,7 +259,7 @@ object Attach {
         room(c, p.size)
         var w = 0; var h = 0; var small: ByteArray? = null; var millis = 0L
         if (kind == FileKind.IMAGE) runCatching { bitmap(c, p.uri, 640) }.getOrNull()?.let { w = it.width; h = it.height; small = thumb(it) }
-        if (kind == FileKind.AUDIO) millis = runCatching { MediaMetadataRetriever().use { it.setDataSource(c, p.uri); it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() } }.getOrNull() ?: 0
+        if (kind == FileKind.AUDIO) millis = soundLength(c, p.uri)
         val stream = try { c.contentResolver.openInputStream(p.uri) } catch (x: Exception) { throw Unsendable(words(x) ?: UNREADABLE, x) } ?: throw Unsendable(UNREADABLE)
         val made = try {
             e.media.prepare(kind, p.mime, p.name, w, h, millis, thumb = small, once = once) { out -> stream.use { s ->
@@ -268,7 +279,7 @@ object Attach {
             tooLarge(c, small.length(), video = true, most = most)?.let { throw Unsendable(it) }
             return withContext(Dispatchers.IO) {
                 var w = 0; var h = 0; var millis = 0L; var thumb: ByteArray? = null
-                MediaMetadataRetriever().use { m ->
+                reading { m ->
                     m.setDataSource(small.path)
                     millis = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
                     m.getFrameAtTime(0)?.let { w = it.width; h = it.height; thumb = thumb(it) }

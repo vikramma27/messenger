@@ -645,7 +645,7 @@ private fun Reel(d: Draft, front: Boolean, status: Boolean, hd: Boolean) {
         if (d.small == null) d.small = Attach.frame(c, d.p.uri, 192)
         withContext(Dispatchers.IO) {
             runCatching {
-                MediaMetadataRetriever().use { m ->
+                reading { m ->
                     m.setDataSource(c, d.p.uri)
                     val ms = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
                     d.lasts(ms)
