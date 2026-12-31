@@ -122,7 +122,7 @@ class GardenAppTest {
             java.io.File("build/shots/garden-art-$s.png").outputStream().use { whole.compress(Bitmap.CompressFormat.PNG, 90, it) }
             val seen = HashSet<Int>(); for (x in 0 until w * 4 step 17) for (y in 0 until h step 17) seen += whole.getPixel(x, y); assertTrue("${SEASON_NAMES[g.season]} ${seen.size}", seen.size > 200)
         }
-        // In movement: nothing is made anew for a picture, once everybody is sewn.
+        // In movement: many pictures one after the other. How long they take here is only written down, not judged.
         val g = Garden(0, 7919); g.run(20); val art = GardenArt(dp); val view = GardenView(); art.fit(w.toFloat(), h.toFloat(), 0); art.sew(g); val c = Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
         val t0 = System.nanoTime(); repeat(120) { g.step(); art.follow(g, .016f); view.clock += .016f; art.draw(c, g, view) }; println("GARDEN picture ${(System.nanoTime() - t0) / 120_000} us with ${g.grazers + g.hunters} animals, ${g.plants} plants")
     }

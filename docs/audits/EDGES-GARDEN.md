@@ -46,5 +46,5 @@ Plants, grazers and hunters under glass, worked out in equal steps from one numb
 | The garden was given away while its page was kept | it says so | `GardenAppTest.aGardenThatIsGone` |
 | A small phone with the largest letters, at night, on a tablet, lying down | all can be read and touched | `GardenAppTest.looksSmallWithLargeText`, `GardenAppTest.looksAtNight`, `GardenAppTest.looksOnATablet`, `GardenAppTest.looksLyingDown` |
 | Less movement is wanted | the picture changes once a second, without anything that glides | `GardenAppTest.withLessMovementTheTimeStillGoesOn` |
-| Every light, season and weather, at the full number of animals | drawn without a fault, and nothing is made anew in each picture | `GardenAppTest.everyLightAndSeason` |
-| Smooth on a middling phone with everybody there | 60 pictures a second are the aim | PHONE: how smooth it is can only be seen on a real phone |
+| Every light, season and weather, at the full number of animals | drawn without a fault | `GardenAppTest.everyLightAndSeason` |
+| Smooth on a middling phone with everybody there | 60 pictures a second are the aim, with nothing made anew for a picture; neither is measured by a test | PHONE: how smooth it is can only be seen on a real phone |
