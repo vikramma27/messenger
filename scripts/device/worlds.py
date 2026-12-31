@@ -10,7 +10,7 @@ def drawn(pkg, what):
     sh(f'dumpsys gfxinfo {pkg} reset', ok=False); time.sleep(5); s = sh(f'dumpsys gfxinfo {pkg}', ok=False)
     m = {k: (re.search(k + r': (\S+)', s) or [0, '?'])[1] for k in ('Total frames rendered', '50th percentile', '95th percentile')}; print('   drawn in 5 s,', what + ':', m, flush=True)
 def world(name):
-    home(A); tap('Play', exact=True); time.sleep(1.5); e2e.down('A sky of your own'); tap('A sky of your own'); time.sleep(1.5); shot('worlds-0-page'); tap(name, exact=True); time.sleep(3)
+    home(A); tap('Play', exact=True); time.sleep(1.5); e2e.down('A sky of your own'); tap('A sky of your own'); time.sleep(1.5); shot('worlds-0-page'); e2e.down(name); tap(name); time.sleep(3)
 def sent(n):
     """The page where to send it: to the other one, and there it is opened."""
     see('Contact', 20); shot(f'worlds-{n}-send'); tap('Contact', exact=True); time.sleep(1.5); tapif('Send', exact=True) or tapif('Send to 1 chat'); time.sleep(4); shot(f'worlds-{n}-sent'); print('   after sending:', words()[-14:], flush=True)
@@ -25,7 +25,7 @@ def garden():
     tap('Rain', exact=True); swipe(400, 900, 600, 1000, 2500); shot('worlds-2-rain'); tap('More', exact=True); tap('Ten days ahead'); time.sleep(6); shot('worlds-2-later'); assert find('Day 1') or find('Day 2'), words()
     tap('Diary', exact=True); time.sleep(1.5); shot('worlds-2-diary'); back(); time.sleep(1); tap('More', exact=True); tap('Send to a chat'); time.sleep(1.5); sent('2')
 def atlas():
-    world('Atlas'); shot('worlds-3-map'); drawn(A, 'the map')
+    world('Atlas of history'); shot('worlds-3-map'); drawn(A, 'the map')
     for k in range(3): tap('The next moment'); time.sleep(2)
     shot('worlds-3-card'); swipe(300, 900, 800, 1000, 500); time.sleep(1); shot('worlds-3-turned'); tapif('Close the card', exact=True); time.sleep(1)
     tap('Search', exact=True); time.sleep(1); write('A word, a place or a year', 'Chola'); hide(); time.sleep(1.5); shot('worlds-3-search'); back(); time.sleep(1)
