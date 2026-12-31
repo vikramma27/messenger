@@ -112,14 +112,14 @@ internal fun apartWords(own: Long?, l: ListenLink): String {
 @Composable
 internal fun ListenStrip(chat: String, name: String) {
     val a = LocalActs.current; val nav = LocalNav.current; val e = a.engine; val room = a.graph.room
-    val b by remember(chat) { e.listens.flow(chat) }.collectAsStateWithLifecycle(ListenBook())
+    val b by remember(chat) { e.listens.flow(chat) }.collectAsStateWithLifecycle(ListenBook()); val me by e.me.collectAsStateWithLifecycle()
     if (!b.open(e.now())) return
     val here by remember(chat) { room.now.map { n -> n?.takeIf { it.chat == chat }?.let { it.state.playing to trackName(it.file) } }.distinctUntilChanged() }.collectAsStateWithLifecycle(null)
     val dye = Ui.dye; val h = here
     Row(Modifier.fillMaxWidth().background(dye.tint).clickable(onClickLabel = "Open the listening room", role = Role.Button) { nav.go(Page.Listen(chat)) }.padding(start = 16.dp, end = 4.dp).heightIn(min = 52.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Glyph(R.drawable.ic_headphones, size = 20.dp, tint = dye.solid)
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Say(if (b.inside) "Listening room" else if (b.partner != 0 || b.by == e.me.value?.id) "The listening room is still open" else "$name invites you to listen together", Type.titleSmall)
+            Say(if (b.inside) "Listening room" else if (b.partner != 0 || b.by == me?.id) "The listening room is still open" else "$name invites you to listen together", Type.titleSmall)
             if (b.inside && h != null) Say(h.second, Type.bodySmall, color = Ui.c.text2, lines = 1)
         }
         if (b.inside && h != null) IconBtn(if (h.first) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (h.first) "Pause for both" else "Play for both") { room.toggle() }
@@ -162,7 +162,7 @@ private fun ColumnScope.Closed(name: String, b: ListenBook, onPick: () -> Unit) 
 
 @Composable
 private fun ColumnScope.Invited(chat: String, name: String, b: ListenBook) {
-    val a = LocalActs.current; val own = b.by == a.engine.me.value?.id
+    val a = LocalActs.current; val me by a.engine.me.collectAsStateWithLifecycle(); val own = b.by == me?.id
     Say(if (own) "The room is still open. You left it" else "$name invites you to listen together", Type.title, Modifier.padding(horizontal = 20.dp).fillMaxWidth(), align = TextAlign.Center)
     Say("You both hear the same music at the same moment, and either of you can pause it or move it. It plays from your phone's own sound.", Type.body, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     var busy by remember { mutableStateOf(false) }

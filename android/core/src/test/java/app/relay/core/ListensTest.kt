@@ -1,5 +1,6 @@
 package app.relay.core
 
+import java.io.File
 import java.nio.channels.SeekableByteChannel
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -124,7 +125,7 @@ class ListensTest {
     @Test fun anOlderAppIsNoticed() = runBlocking {
         val (a, b) = pair(); val g = a.song(b); a.e.listens.start(b.id, g); val i = a.room(b).invite; until("their answer") { a.room(b).knows }
         // What an older app makes of it: a line that a newer app is needed, and a confirmation; never "here".
-        val old = Packet(i, a.e.now(), ListenSign("open", "r", 1), shows = true).toBytes().decodeToString().replace("\"t\":\"listen\"", "\"t\":\"of a later version\"").encodeToByteArray()
+        val old = Packet(i, a.e.now(), ListenSign("open", "r", 1), shows = true).toBytes().toString(Charsets.ISO_8859_1).replace("\"t\":\"listen\"", "\"t\":\"of a later version\"").toByteArray(Charsets.ISO_8859_1)
         assertEquals("an older app says something", Newer, packetOf(old)?.body)
         a.e.tx { put(Kv(Listens.KEY + b.id, json.encodeToString(ListenBook.serializer(), json.decodeFromString(ListenBook.serializer(), kv(Listens.KEY + b.id)!!.decodeToString()).copy(knows = false)).encodeToByteArray())) }
         b.e.tx { with(b.e.chats) { say(chat(a.id)!!, Receipts(false, listOf(i))) } }; until("noticed") { a.room(b).old }; assertFalse(a.room(b).open(a.e.now())); assertFalse(a.room(b).inside)
@@ -147,18 +148,21 @@ class ListensTest {
 
     // ---- the clock and the sound
 
+    /** The numbers go to build/measurements. */
+    private fun note(line: String) { println(line); File("build/measurements").apply { mkdirs() }.resolve("room.txt").appendText(line + "\n") }
+
     @Test fun theOtherClockIsMeasured() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b); b.moved = 2_345; val g = a.song(b); both(a, b, g)
         a.e.listens.measure(b.id); b.e.listens.measure(a.id); until("answers") { a.e.listens.link(b.id).trips.size >= 3 && b.e.listens.link(a.id).trips.size >= 3 }
         val real = b.e.listens.clock() - a.e.listens.clock(); val x = a.e.listens.link(b.id); val y = b.e.listens.link(a.id)
-        println("MEASURED clocks: really $real, seen ${x.skew} and ${y.skew}, at most ${x.sure} and ${y.sure} beside it")
+        note("clocks: really $real, seen ${x.skew} and ${y.skew}, at most ${x.sure} and ${y.sure} beside it")
         assertTrue("within what it promises: $real, $x", abs(x.skew - real) <= x.sure!! + 5); assertTrue("$real, $y", abs(y.skew + real) <= y.sure!! + 5)
     }
 
     private fun CoroutineScope.follow(p: Phone, x: Phone, v: PlayedVoice): Job = launch(Dispatchers.Default.limitedParallelism(1)) { val f = ListenFollow(p.e, x.id, this) { v }; try { while (isActive) { val b = p.room(x); if (b.inside) { val rest = f.step(b); p.e.listens.tell(x.id, f.off, f.ear); delay(rest) } else delay(50) } } finally { f.close() } }
     /** How far the two sounds are apart, looked at for some seconds, both at the same moment. */
     private suspend fun apart(a: PlayedVoice, b: PlayedVoice, seconds: Int = 8): List<Long> { val all = ArrayList<Long>(); repeat(seconds * 10) { all += abs(a.at - b.at); delay(100) }; return all.sorted() }
-    private fun said(what: String, d: List<Long>) = println("MEASURED $what: middle ${d[d.size / 2]} ms, 95 of 100 under ${d[d.size * 95 / 100]} ms, most ${d.last()} ms")
+    private fun said(what: String, d: List<Long>) = note("$what: middle ${d[d.size / 2]} ms, 95 of 100 under ${d[d.size * 95 / 100]} ms, most ${d.last()} ms")
 
     @Test fun twoPhonesPlayTogether() = runBlocking {
         val (a, b) = pair(); b.moved = 800; val g = a.song(b); both(a, b, g); val x = PlayedVoice(1.0002, 40); val y = PlayedVoice(0.9998, 230)
@@ -176,7 +180,7 @@ class ListensTest {
         a.e.listens.play(b.id); until("both play") { x.plays && y.plays }; delay(8_000); val d = apart(x, y); val sure = b.e.listens.link(a.id).sure!! + a.e.listens.link(b.id).sure!!; said("120 ms slower one way only, promised within $sure", d); assertTrue("$d", d[d.size * 95 / 100] <= sure + 40); jobs.forEach { it.cancelAndJoin() }
     }
     @Test fun aDamagedFileSaysSoAndTheOtherOneHears() = runBlocking {
-        val (a, b) = pair(); val g = a.song(b); both(a, b, g); val x = PlayedVoice(); val jobs = listOf(follow(a, b, x), follow(b, a, PlayedVoice(broken = true))); a.e.listens.play(b.id); until("told") { b.e.listens.ask(a.id); a.e.listens.link(b.id).ear == ListenEar.BROKEN }; assertTrue("the other one goes on", x.plays); jobs.forEach { it.cancelAndJoin() }
+        val (a, b) = pair(); val g = a.song(b); both(a, b, g); val x = PlayedVoice(); val jobs = listOf(follow(a, b, x), follow(b, a, PlayedVoice(broken = true))); a.e.listens.play(b.id); until("told") { b.e.listens.ask(a.id); a.e.listens.link(b.id).ear == ListenEar.BROKEN }; until("the other one hears it") { x.plays }; jobs.forEach { it.cancelAndJoin() }
     }
     @Test fun aFileThatHasNotComeIsWaitedFor() = runBlocking {
         val (a, b) = pair(); val g = a.song(b); both(a, b, g); val was = b.e.tx { files(g) }.single(); b.e.tx { update(was.copy(state = FileState.LOADING, path = null)) }
