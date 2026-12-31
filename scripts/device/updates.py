@@ -9,7 +9,7 @@ from waking import until, notes
 
 def version(): return re.search(r'versionName=(\S+)', sh(f'dumpsys package {A}'))[1]
 def sdk(): return int(sh('getprop ro.build.version.sdk'))
-def page(): home(A); tap('You', exact=True); time.sleep(1); e2e.down('New versions'); tap('New versions', exact=True); time.sleep(1.5)
+def page(): home(A); tap('You', exact=True); time.sleep(1); e2e.down('Settings', exact=True); tap('Settings', exact=True); time.sleep(1); e2e.down('New versions', exact=True); tap('New versions', exact=True); time.sleep(1.5)
 def kept():
     """What was there before is there now: the chat, its messages, and that they still reach each other."""
     home(A); see('Contact', 40, exact=True); shot('updates-9-chats'); tap('Contact', exact=True); time.sleep(1.5); print('in the chat:', words()[:14])

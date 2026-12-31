@@ -7,7 +7,7 @@ from waking import until, notes
 
 def fields(): return sorted((n for n in nodes() if 'EditText' in (n[4] or '')), key=lambda n: n[3][1])
 def touch(b): sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(.6)
-def settings(row): home(A); tap('You', exact=True); time.sleep(1); e2e.down(row); tap(row, exact=True); time.sleep(1.5)
+def settings(row): home(A); tap('You', exact=True); time.sleep(1); e2e.down('Settings', exact=True); tap('Settings', exact=True); time.sleep(1); e2e.down(row, exact=True); tap(row, exact=True); time.sleep(1.5)
 def near(pkg, who, row): home(pkg); tap(who, exact=True); time.sleep(1.2); tap('More', exact=True); time.sleep(.8); tap('Between you two', exact=True); time.sleep(1.5); e2e.down(row); tap(row, exact=True); time.sleep(1.5)
 
 def sos():
