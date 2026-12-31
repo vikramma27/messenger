@@ -39,7 +39,7 @@ A private messenger for people who know each other: family, friends, a club. Nob
 
 **The listening room.** Two people hear one sound file at the same moment: play, pause, place and next track are kept together over encrypted messages, by the clock of the service. Nothing plays before one has come in. In a call with each other it plays beside the voices and is never sent with them; any other call pauses it. No streaming services: their terms do not allow it.
 
-**Two small games without a clock.** "Guess what I am doing": three choices, one guess; a seal that goes with the question proves that the answer was not changed. Word chain: each word begins with the last letter of the one before; English from the app's own list (words of 4 to 6 letters), or free words in any language, with letters counted as a reader counts them.
+**A small game without a clock.** Word chain: each word begins with the last letter of the one before; English from the app's own list (words of 4 to 6 letters), or free words in any language, with letters counted as a reader counts them.
 
 **SOS.** Up to 5 people, up to 300 letters, 10 seconds to take it back; the place never, once, for 1 hour or for 8 hours (15 minutes with a nearly empty battery). A tile, a widget, or volume down held for three seconds while the app is open: Android gives no app the power button. Kept without a network and sent later. It does not replace 112.
 

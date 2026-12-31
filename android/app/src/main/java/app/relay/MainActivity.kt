@@ -60,9 +60,13 @@ class MainActivity : FragmentActivity() {
     /** Pages with something very private on them; no screenshots while any is open. */
     private var private = 0
 
+    /** The pages that were open come back only in the version that kept them: in another one a page may be gone, and Android would end the app over it. */
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putLong(KEPT_BY, version) }
+    private val version by lazy { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0)) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setKeepOnScreenCondition { graph.state.value == Graph.State.Opening }
-        super.onCreate(savedInstanceState)
+        super.onCreate(savedInstanceState?.takeIf { it.getLong(KEPT_BY) == version })
         enableEdgeToEdge()
         if (savedInstanceState == null) take(intent)
         lifecycleScope.launch { graph.lock.shown.collect { if (it) { asking.value = null; if (!graph.code.on.value) askUnlock() } } } // with an own code the lock screen itself asks
@@ -210,3 +214,5 @@ const val MOST_SHARED = 30
 
 /** How long the window may keep back its first picture, in ms: from Android 14 on a window that has drawn nothing after a second is shown all the same, black. */
 private const val HOLD = 800L
+
+internal const val KEPT_BY = "keptBy"

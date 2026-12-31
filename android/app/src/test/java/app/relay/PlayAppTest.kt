@@ -38,7 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** "Guess what I am doing" and the word chain, touched as they are touched. */
+/** The word chain, touched as they are touched. */
 @RunWith(RobolectricTestRunner::class)
 class PlayAppTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
@@ -47,7 +47,6 @@ class PlayAppTest {
     private lateinit var relay: Relay
     private lateinit var b: Phone
     private val notes get() = app.getSystemService(NotificationManager::class.java)
-    private val three = listOf("Cooking", "Reading", "Out for a walk")
 
     @Before fun setUp() {
         quietRig(); relay = Relay()
@@ -61,31 +60,18 @@ class PlayAppTest {
     private fun titles() = notes.activeNotifications.mapNotNull { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() }
     private fun words(id: String) = rule.work { b.e.plays.chainOf(app.phone.id, id)?.read()?.words.orEmpty().map { it.text } }
     private fun mine() = rule.work { e.plays.chainsFlow(b.id).first() }
-    private suspend fun picture(phone: Phone) = phone.e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 320, height = 240) { o -> Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF7A9E5B.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, o) }
     private fun theirs(first: String, free: Boolean = false): String { val id = rule.work { b.e.plays.begin(app.phone.id, first, free) }; rule.holds("it came") { rule.work { e.plays.chainOf(b.id, id) } != null }; return id }
     private fun answer(id: String, word: String) = rule.work { until("my word is there") { b.e.plays.chainOf(app.phone.id, id)?.read()?.turn == true }; b.e.plays.add(app.phone.id, id, word) }
 
-    @Test fun iAskAndTheyGuess() {
-        go(Page.Talk(b.id)); rule.tap("Attach"); rule.tap("Game"); rule.tap("Guess what I am doing"); rule.see("Three different things are needed")
-        rule.tap("Cooking"); rule.write("Choice 2", "Reading"); rule.tap("தமிழ்"); rule.tap("சமைக்கிறேன்"); rule.see("Now touch the knot"); rule.tap("Choice 2 is true"); rule.shot("play-1-ask"); rule.tap("Send")
-        rule.see("The answer. Only you see this"); rule.see("Host has one guess"); rule.shot("play-2-asked")
-        val g = rule.work { until("it came") { b.e.tx { latest(app.phone.id, 9) }.any { it.message.body.startsWith("Guess what") } }; b.e.tx { latest(app.phone.id, 9) }.first { it.message.body.startsWith("Guess what") }.message.guid }
-        home(); rule.work { b.e.plays.pick(g, 0) }; rule.holds("told") { "Host has guessed" in titles() }; go(Page.Talk(b.id)); rule.see("Host's guess"); rule.see("Not this time"); rule.shot("play-3-guessed")
+    @Test fun theQuestionToGuessIsGone() {
+        go(Page.Talk(b.id)); rule.tap("Attach"); rule.tap("Game"); rule.see("Word chain"); assertTrue(rule.words(), "Guess what" !in rule.words())
+        go(Page.Near(b.id)); rule.see("Word chain"); assertTrue(rule.words(), "Guess what" !in rule.words())
     }
-    @Test fun theyAskAndIGuessOnceAndThePhotoIsUnveiled() {
-        val g = rule.work { b.e.plays.ask(app.phone.id, three, 2, picture(b)) }; go(Page.Talk(b.id)); rule.see("A photo comes with the answer"); rule.shot("play-4-question"); assertTrue("The answer" !in rule.words())
-        rule.tap("Reading"); assertEquals("not at the first touch", -1, rule.work { e.plays.guessOf(g).pick }); rule.tap("Out for a walk"); rule.tap("This is my guess"); rule.see("Guessed!"); rule.see("Right"); rule.holds("the photo") { rule.work { e.dao.files(g) }.size == 1 }
-        rule.mainClock.advanceTimeBy(3_000); rule.shot("play-5-open"); assertTrue("This is my guess" !in rule.words()); val x = rule.stumbles(); assertTrue(x.joinToString(), x.isEmpty())
+    @Test fun pagesKeptByAnotherVersionAreNotOpened() {
+        fun again(change: (android.os.Bundle) -> Unit): Page { go(Page.Near(b.id)); val kept = android.os.Bundle(); rule.runOnUiThread { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(rule.activity, kept) }; change(kept)
+            val x = org.robolectric.Robolectric.buildActivity(MainActivity::class.java); try { rule.runOnUiThread { x.setup(kept) }; rule.waitForIdle(); return x.get().nav!!.stack.last() as Page } finally { rule.runOnUiThread { x.pause().stop().destroy() } } }
+        assertEquals("the same version goes on where it was", Page.Near(b.id), again { }); assertEquals("another one begins at the front", Page.Home, again { it.putLong(KEPT_BY, 1) })
     }
-    @Test fun theOtherPhoneIsOffAndTheAppSaysSo() {
-        val g = rule.work { b.e.plays.ask(app.phone.id, three, 1) }; go(Page.Talk(b.id)); rule.see("You have one guess"); rule.work { b.down() }
-        rule.tap("Reading"); rule.tap("This is my guess"); rule.see("Your guess"); rule.see("The answer lies only on Host's phone", 40); rule.shot("play-6-waits"); assertFalse(rule.work { e.plays.guessOf(g).open })
-        rule.work { b.up() }; rule.see("Guessed!", 40)
-    }
-    @Test fun aQuestionCannotBeChangedOrPassedOn() {
-        rule.work { e.plays.ask(b.id, three, 1) }; go(Page.Talk(b.id)); rule.see("Guess what I am doing").performTouchInput { longClick() }; rule.waitForIdle(); rule.see("Reply"); val w = rule.words(); assertTrue(w, "Edit" !in w && "Forward" !in w)
-    }
-
     @Test fun aChainFromItsFirstWordToItsPicture() {
         go(Page.Near(b.id)); rule.tap("Word chain"); rule.write("The first word", "zzzz"); rule.tap("Begin"); rule.see("is not in the list"); rule.write("The first word", "Apple"); rule.shot("play-7-begin"); rule.tap("Begin")
         rule.see("It is Host's turn"); val id = mine().single().id; rule.holds("there") { words(id) == listOf("apple") }; answer(id, "eagle"); rule.see("Begins with “e”")
@@ -116,10 +102,10 @@ class PlayAppTest {
     @Test fun aDeletedChainIsSaidOnItsPage() { val id = theirs("apple"); go(Page.Chain(b.id, id)); rule.see("apple"); rule.work { b.e.chats.delete(listOf(b.e.dao.message(id)!!), true) }; rule.see("This thread is no longer on this phone.") }
 
     private fun looks(name: String) {
-        rule.work { b.e.plays.ask(app.phone.id, three, 1) }; val id = theirs("apple"); for ((m, t) in listOf("eagle" to "early", "yellow" to "water")) { rule.work { until("my turn") { e.plays.chainOf(b.id, id)?.read()?.turn == true }; e.plays.add(b.id, id, m) }; answer(id, t) }
+        val id = theirs("apple"); for ((m, t) in listOf("eagle" to "early", "yellow" to "water")) { rule.work { until("my turn") { e.plays.chainOf(b.id, id)?.read()?.turn == true }; e.plays.add(b.id, id, m) }; answer(id, t) }
         rule.holds("all here") { rule.work { e.plays.chainOf(b.id, id)!!.read() }.words.size == 5 }
         fun check(what: String) { rule.mainClock.advanceTimeBy(3_000); rule.shot("play-$name-$what"); val x = rule.stumbles() + rule.crooked(); assertTrue("$what: " + x.joinToString(), x.isEmpty()) }
-        go(Page.Talk(b.id)); rule.see("You have one guess"); check("chat"); go(Page.Guess(b.id)); rule.see("Three different things"); check("ask"); go(Page.NewChain(b.id)); rule.see("The first word"); check("begin"); go(Page.Chain(b.id, id)); rule.see("Tie it on"); check("thread"); assertTrue("the newest word is in sight", rule.whole("water"))
+        go(Page.Talk(b.id)); rule.see("Word chain"); check("chat"); go(Page.NewChain(b.id)); rule.see("The first word"); check("begin"); go(Page.Chain(b.id, id)); rule.see("Tie it on"); check("thread"); assertTrue("the newest word is in sight", rule.whole("water"))
     }
     @Test fun looksAsUsual() = looks("usual")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun looksSmallWithLargeText() = looks("small-large")

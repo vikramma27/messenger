@@ -95,7 +95,7 @@ The app reads one public file at GitHub (`update.json`, beside the installer of 
 
 ## What two people do together
 
-The listening room, captions, the silent SOS, support, patches, greetings, "Guess what I am doing", the word chain and a status for one person travel as encrypted messages or as encrypted call signals. The service sees that something went from one account to another, not what it was.
+The listening room, captions, the silent SOS, support, patches, greetings, the word chain and a status for one person travel as encrypted messages or as encrypted call signals. The service sees that something went from one account to another, not what it was.
 
 - *Listening room.* The song goes as an ordinary encrypted file. Each phone plays its own copy; no sound is streamed.
 - *Captions.* Understood on the phone that reads, from the voice that arrives there. They begin only after the other phone has said that it shows a sign for it, and the words are gone with the call.

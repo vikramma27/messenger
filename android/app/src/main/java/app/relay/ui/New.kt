@@ -63,7 +63,7 @@ internal object News {
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
 
     /** How many of [things] are of [NOW]. */
-    const val FRESH = 10
+    const val FRESH = 9
 
     val things = listOf(
         Thing("Between you two", "In a chat of two: good morning and good night by themselves, “I could use some support” without a word, a thank-you sewn on as a patch, and a good time to call. Hold a message to say that you answer later.", Scene.NEEDLE, "Open your chats") { it.home() },
@@ -72,7 +72,6 @@ internal object News {
         Thing("A silent SOS", "Choose up to five people. A tile, a widget, or the volume key held for three seconds sends them your words and your place without a sound. It does not replace 112, and it needs a network.", Scene.LOCK, "Set it up") { it.go(Page.Sos()) },
         Thing("A status for one person", "Choose “One person” when you post. Only they get it, and they see that it is only for them. Nobody else learns of it.", Scene.FACES),
         Thing("Then and now", "Your old profile pictures stay on your phone from now on. Pull the bead, and the new one is woven into the old one, thread by thread. You decide who may keep yours.", Scene.BOOK, "Look at yours") { it.go(Page.Then()) },
-        Thing("Guess what I am doing", "Write three things, one of them is true. The other person has one guess, then the answer opens on both phones, with a photo if you like.", Scene.SPARK, "Open your chats") { it.home() },
         Thing("Word chain", "One word each, whenever there is time. Every word begins with the last letter of the one before, in English or in any language, also Tamil.", Scene.LETTERS, "Open your chats") { it.home() },
         Thing("Less noise in voice messages", "A switch beside the recording. This phone filters the noise before the message is written down. Not every phone has such a filter.", Scene.SLIDE, "See the setting") { it.go(Page.Settings("look")) },
         Thing("The app renews itself", "It looks for a new version, fetches it over Wi-Fi and installs it while you do not use it. Each of these can be switched off. Your chats stay.", Scene.START, "See the setting") { it.go(Page.Settings("update")) },

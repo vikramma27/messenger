@@ -314,7 +314,6 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Sos> { SosPage(it.safe) }
             entry<Page.SosSeen> { SosSeenPage(it.chat) }
             entry<Page.Listen> { ListenPage(it.chat) }
-            entry<Page.Guess> { GuessPage(it.chat) }
             entry<Page.Chain> { ChainPage(it.chat, it.id) }
             entry<Page.NewChain> { NewChainPage(it.chat) }
             entry<Page.Wake> { WakePage(it.chat, it.id) }

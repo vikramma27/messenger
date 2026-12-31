@@ -57,8 +57,6 @@ sealed interface Page : NavKey {
     @Serializable data class Near(val chat: String) : Page
     /** Old profile pictures: those of a contact, or one's own. */
     @Serializable data class Then(val chat: String? = null) : Page
-    /** "Guess what I am doing", being asked. */
-    @Serializable data class Guess(val chat: String) : Page
     /** A word chain of the two, and the beginning of one. */
     @Serializable data class Chain(val chat: String, val id: String) : Page
     @Serializable data class NewChain(val chat: String) : Page
@@ -117,7 +115,7 @@ sealed interface Page : NavKey {
 /** The chat a page belongs to, if it is one of a chat's own. */
 val Page.ofChat: String? get() = when (this) {
     is Page.Talk -> chat; is Page.Info -> chat; is Page.Members -> chat; is Page.Gallery -> chat; is Page.Recordings -> chat; is Page.Safety -> who; is Page.Viewer -> chat; is Page.EditGroup -> chat
-    is Page.Together -> chat; is Page.OneList -> chat; is Page.Journal -> chat; is Page.Nudge -> chat; is Page.Wake -> chat; is Page.Near -> chat; is Page.Then -> chat; is Page.Listen -> chat; is Page.Guess -> chat; is Page.Chain -> chat; is Page.NewChain -> chat; is Page.Waiting -> chat; is Page.PickPlace -> chat; is Page.GiveCard -> chat; is Page.Meeting -> chat
+    is Page.Together -> chat; is Page.OneList -> chat; is Page.Journal -> chat; is Page.Nudge -> chat; is Page.Wake -> chat; is Page.Near -> chat; is Page.Then -> chat; is Page.Listen -> chat; is Page.Chain -> chat; is Page.NewChain -> chat; is Page.Waiting -> chat; is Page.PickPlace -> chat; is Page.GiveCard -> chat; is Page.Meeting -> chat
     is Page.Sketch -> chat; is Page.Camera -> chat; is Page.WalkSeen -> chat; is Page.SosSeen -> chat; is Page.HeadToHead -> with; is Page.NewGame -> chat
     else -> null
 }

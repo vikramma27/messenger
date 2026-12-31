@@ -134,7 +134,6 @@ internal class Inbox(private val e: Engine) {
             }
             is ProfileCard -> with(e) { saveMe(need().copy(name = b.name, handle = b.handle, about = b.about, avatar = b.avatar, mark = b.mark?.let(Mark::checked) ?: need().mark)); after { media.fetchAvatar(null, b.avatar) } }
             is OldFaces -> with(e.faces) { own(p.chat, b) }
-            is GuessKey -> with(e.plays) { key(b) }
             is Heard -> b.ids.take(50).forEach { id -> message(id)?.takeIf { !it.mine && !it.deleted }?.let { with(e.chats) { heardBy(id, m.id, d.ts) } } }
             is Resend -> resend(d, b)
             is Want -> with(e.finder) { wanted(m.id, d.fromDevice, null, null, b) }
@@ -199,7 +198,7 @@ internal class Inbox(private val e: Engine) {
                 val walk = b.walk?.takeIf { b.files.singleOrNull()?.let { f -> f.kind == FileKind.IMAGE && !f.once } == true }?.safe(e.now())
                 val play = if (p.group == null && chat != m.id) b.play?.safe() else null
                 val extra = Extra(b.mentions, link, walk, b.memory?.safe(e.now()), play).let { if (it.bare) "" else json.encodeToString(Extra.serializer(), it) }
-                if (insert(MessageKind.TEXT, play?.words ?: b.text, extra, b.reply?.let { q -> if (q.thumb.isNotEmpty() && files(q.id).any { it.once }) q.copy(thumb = "") else q }.text(), b.timer, b.forwarded, mention)) {
+                if (insert(MessageKind.TEXT, play?.words ?: b.text.removeSuffix(Play.OVER), extra, b.reply?.let { q -> if (q.thumb.isNotEmpty() && files(q.id).any { it.once }) q.copy(thumb = "") else q }.text(), b.timer, b.forwarded, mention)) {
                     if (p.group == null && b.memory != null) with(e.sos) { came(chat, mine, b.memory, p.id, b.text, ts) }
                     if (play != null) with(e.plays) { filed(chat, p.id, mine, play, ts) } else b.files.take(MAX_FILES).forEach { f ->
                         val id = add(f.row(p.id).let { if (Straight.marked(it.blob)) it.copy(blob = Straight.mark(from, device)) else it })
@@ -313,7 +312,6 @@ internal class Inbox(private val e: Engine) {
             is NearSign -> if (p.group == null) with(e.nears) { came(chat, mine, b) }
             is OldFaces -> if (p.group == null && !mine) with(e.faces) { came(from, b) }
             is ListenSign -> if (p.group == null) with(e.listens) { came(chat, mine, device, b) }
-            is GuessMove -> if (p.group == null) with(e.plays) { came(chat, mine, b) }
             is ChainMove -> if (p.group == null) with(e.plays) { came(chat, mine, b) }
             is SharedAsk -> with(e.together) { asked(chat, from) }
             is ListEntry -> if (list(b.list)?.chat == chat) {
@@ -539,4 +537,4 @@ internal val Content.new get() = this is Text || this is Place || this is Person
     this is ListState || this is WakeState || this is Typing
 /** It only changes something that is there already: where that is gone, nothing begins with it. */
 internal val Content.touches get() = this is EditText || this is Delete || this is OnceOpened || this is Heard || this is Pin || this is React || this is Receipts || this is Typing ||
-    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is WakeMark || this is NearSign || this is ListenSign || this is GuessMove || this is ChainMove || this is ListEntry || this is NoteState || this is SharedAsk
+    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is WakeMark || this is NearSign || this is ListenSign || this is ChainMove || this is ListEntry || this is NoteState || this is SharedAsk

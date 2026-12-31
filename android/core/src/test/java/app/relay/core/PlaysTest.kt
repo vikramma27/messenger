@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** "Guess what I am doing" and the word chain, between real phones. */
+/** The word chain, between real phones. */
 @RunWith(RobolectricTestRunner::class)
 class PlaysTest {
     private val phones = ArrayList<Phone>()
@@ -25,8 +25,6 @@ class PlaysTest {
     @After fun down() { phones.forEach { it.close() }; relay.close() }
     private suspend fun person(name: String, wired: Boolean = false) = relay.join(name, name.lowercase(), wired).also { phones += it }
     private suspend fun pair(wired: Boolean = false): Pair<Phone, Phone> { val a = person("Host", wired); val b = person("Guest", wired); befriend(a, b); return a to b }
-    private val three = listOf("Cooking", "Reading", "Out for a walk")
-    private suspend fun Phone.photo() = e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 40, height = 30, thumb = ByteArray(90) { 5 }) { it.write(ByteArray(5_000) { x -> (x * 7).toByte() }) }
     private suspend fun Phone.has(g: String) = until("the message is there") { e.dao.message(g) != null }
     private suspend fun Phone.raw(to: Phone, b: Content) = e.tx { with(e.chats) { say(chat(to.id)!!, b) } }
     /** Everything said until now has been read by the other one. */
@@ -41,82 +39,19 @@ class PlaysTest {
         Triple(a, b, n)
     }
 
-    // ---- guess
+    // ---- a question to guess of 1.9.0 to 1.9.2, which is only words now
 
-    @Test fun theAnswerOpensWithTheGuessOnBothPhones() = runBlocking {
-        val (a, b) = pair(); val g = a.e.plays.ask(b.id, three, 1, a.photo()); b.has(g)
-        val m = b.e.dao.message(g)!!; assertEquals(three, m.play()!!.ask!!.choices); assertEquals("Guess what I am doing: Cooking, Reading or Out for a walk?", m.body)
-        val sealed = b.e.plays.guessOf(g); assertEquals("nothing here says which is right", -1, sealed.right); assertTrue(b.e.dao.files(g).isEmpty())
-        val p = m.play()!!.ask!!.photo!!; assertTrue("the place of the photo without its key", p.blob.isNotEmpty() && p.key.isEmpty() && p.thumb.isEmpty()); assertFalse(a.e.dao.files(g).single().key in m.extra)
-        b.e.plays.pick(g, 0); until("open on both") { a.e.plays.guessOf(g).open && b.e.plays.guessOf(g).open }
-        assertEquals(1, b.e.plays.guessOf(g).right); assertEquals(0, a.e.plays.guessOf(g).guess); assertFalse(b.e.plays.guessOf(g).bad)
-        until("and the photo") { b.e.dao.files(g).singleOrNull()?.let { it.state == FileState.READY || runCatching { b.e.media.fetch(it.id) }.isSuccess } == true }
-        b.e.plays.pick(g, 1); assertEquals("one guess", 0, b.e.plays.guessOf(g).pick)
+    @Test fun anOldQuestionIsPlainWordsAndItsAnswerIsForgotten() = runBlocking {
+        val (a, b) = pair(); val asks = "Guess what I am doing:\n1. Cooking\n2. Reading\n3. Out for a walk"
+        val old = """{"id":"old-question-of-190","at":${a.e.now()},"body":{"t":"text","text":${json.encodeToString(asks + Play.OVER)},"play":{"ask":{"choices":["Cooking","Reading","Out for a walk"],"seal":"${"s".repeat(43)}"}}},"shows":true}"""
+        val p = packetOf(old.encodeToByteArray())!!; assertNull("nothing to play", (p.body as Text).play!!.safe())
+        a.e.tx { with(a.e.chats) { say(chat(b.id)!!, p.body, shows = true) } }; until("it came") { b.text(a.id).any { "Cooking" in it.body } }
+        val m = b.text(a.id).first { "Cooking" in it.body }; assertEquals("without a promise that is no longer true", asks, m.body); assertNull(m.play())
+        for (t in listOf("guess", "guessKey")) assertNull("$t of an older app is left out", packetOf("""{"id":"x","at":1,"body":{"t":"$t","target":"y","what":"pick","chat":"z","right":1,"salt":"s"}}""".encodeToByteArray()))
+        val kept = m.copy(extra = """{"play":{"ask":{"choices":["a","b","c"],"seal":"s"}}}"""); assertNull("one that is on the phone already", kept.play())
+        a.e.tx { put(Kv(Plays.GUESS + m.guid, ByteArray(9))) }; a.down(); a.up(); assertNull("the answer that lay here", a.e.tx { kv(Plays.GUESS + m.guid) })
     }
-    @Test fun theOneWhoAskedIsAwayAndTheGuessWaits() = runBlocking {
-        val (a, b) = pair(true); val g = a.e.plays.ask(b.id, three, 2); b.has(g); a.offline()
-        b.e.plays.pick(g, 2); b.e.plays.pick(g, 1); val x = b.e.plays.guessOf(g); assertEquals("sealed in", 2, x.pick); assertFalse("nobody can open it but the other phone", x.open)
-        a.back(); until("opens by itself") { b.e.plays.guessOf(g).open && a.e.plays.guessOf(g).open }; assertEquals(2, b.e.plays.guessOf(g).right)
-    }
-    @Test fun aRestartInBetweenLosesNothing() = runBlocking {
-        val (a, b) = pair(); val g = a.e.plays.ask(b.id, three, 2, a.photo()); b.has(g); a.down()
-        b.e.plays.pick(g, 0); b.down(); b.up(); assertEquals(0, b.e.plays.guessOf(g).pick); a.up()
-        until("open", 40) { b.e.plays.guessOf(g).open && a.e.plays.guessOf(g).open }; assertEquals(1, b.e.dao.files(g).size)
-    }
-    @Test fun anAnswerThatWasChangedIsNotBelieved() = runBlocking {
-        val (a, b) = pair(); val g = a.e.plays.ask(b.id, three, 1); b.has(g); val k = a.e.plays.guessOf(g)
-        a.e.tx { put(Kv(Plays.GUESS + g, json.encodeToString(GuessBook.serializer(), k.copy(right = 0)).encodeToByteArray())) } // a changed app says another one
-        b.e.plays.pick(g, 1); until("noticed") { b.e.plays.guessOf(g).bad }; assertFalse(b.e.plays.guessOf(g).open)
-        a.raw(b, GuessMove(g, Plays.OPEN, 1, 1, 1, k.salt)); until("the true one is still taken") { b.e.plays.guessOf(g).open }; assertFalse(b.e.plays.guessOf(g).bad)
-        a.raw(b, GuessMove(g, Plays.OPEN, 1, 1, 2, k.salt)); a.mark(b); assertEquals("and stays", 1, b.e.plays.guessOf(g).right)
-    }
-    @Test fun nonsenseTwiceAndFromTheWrongSideIsLeftOut() = runBlocking {
-        val (a, b) = pair(); val g = a.e.plays.ask(b.id, three, 1); b.has(g)
-        a.raw(b, GuessMove(g, Plays.PICK, 2, 5)); a.raw(b, GuessMove("../x", Plays.OPEN, 1, 1, 1, "s")); a.raw(b, GuessMove(g, "something new")); a.mark(b); assertEquals("nobody guesses for somebody else", -1, b.e.plays.guessOf(g).pick)
-        b.raw(a, GuessMove(g, Plays.PICK, 7, 5)); b.raw(a, GuessMove(g, Plays.OPEN, 1, 1, 0, "s")); b.mark(a); a.e.plays.guessOf(g).let { assertEquals(-1, it.pick); assertEquals(1, it.right) }
-        b.e.plays.pick(g, 1); b.raw(a, GuessMove(g, Plays.PICK, 0, 1)); b.mark(a); until("the first one counts") { a.e.plays.guessOf(g).guess == 1 && b.e.plays.guessOf(g).open }
-        a.e.tx { with(a.e.chats) { say(chat(b.id)!!, Text("words", play = Play(ask = GuessAsk(listOf("", "b"), "x"))), shows = true) } }
-        until("as plain words") { b.text(a.id).any { "Guess what I am doing" in it.body && it.play() == null } }
-    }
-    @Test fun anAnswerBeforeItsGuessStaysHidden() = runBlocking {
-        val (a, b) = pair(); val g = a.e.plays.ask(b.id, three, 1); b.has(g); val k = a.e.plays.guessOf(g)
-        a.raw(b, GuessMove(g, Plays.OPEN, 0, 1, 1, k.salt)); a.mark(b); assertFalse("not shown before the guess", b.e.plays.guessOf(g).open)
-        b.e.plays.pick(g, 0); assertTrue(b.e.plays.guessOf(g).open); assertEquals(0, b.e.plays.guessOf(g).guess)
-    }
-    @Test fun aDeletedQuestionTakesItsAnswerAlong() = runBlocking {
-        val (a, b) = pair(); val g = a.e.plays.ask(b.id, three, 1, a.photo()); b.has(g)
-        a.e.chats.delete(listOf(a.e.dao.message(g)!!), true); assertEquals(GuessBook(), a.e.plays.guessOf(g)); until("deleted there") { b.e.dao.message(g)!!.deleted }
-        assertTrue(runCatching { b.e.plays.pick(g, 1) }.isFailure); b.raw(a, GuessMove(g, Plays.PICK, 1, 5)); b.mark(a); assertEquals("a late guess brings nothing back", GuessBook(), a.e.plays.guessOf(g))
-    }
-    @Test fun twoQuestionsAtOnceAndNeitherIsLost() = runBlocking {
-        val (a, b) = pair(); val x = a.e.plays.ask(b.id, three, 1); val y = b.e.plays.ask(a.id, three.reversed(), 0); a.has(y); b.has(x)
-        a.e.plays.pick(y, 0); b.e.plays.pick(x, 0); until("both open") { listOf(a, b).all { it.e.plays.guessOf(x).open && it.e.plays.guessOf(y).open } }; assertEquals(0, a.e.plays.guessOf(y).right); assertEquals(1, b.e.plays.guessOf(x).right)
-    }
-    @Test fun whatIsAskedHasThreeDifferentChoices() = runBlocking {
-        val (a, b) = pair()
-        for (c in listOf(listOf("a", "b"), listOf("a", "A", "b"), listOf("a", " ", "b"), listOf("a", "b", "c".repeat(Plays.CHOICE + 1)))) assertEquals("guess_three", runCatching { a.e.plays.ask(b.id, c, 0) }.exceptionOrNull()?.message)
-        assertTrue(runCatching { a.e.plays.ask(b.id, three, 3) }.isFailure); val g = a.e.plays.ask(b.id, three, 0); b.has(g)
-        a.e.chats.edit(a.e.dao.message(g)!!, "other words"); assertEquals("a sealed question stays as it was", three, a.e.dao.message(g)!!.play()!!.ask!!.choices); assertEquals(0L, a.e.dao.message(g)!!.edited)
-        b.e.chats.block(a.id, true); assertTrue("not while blocked", runCatching { b.e.plays.pick(g, 0) }.isFailure); assertEquals(-1, b.e.plays.guessOf(g).pick)
-        b.e.chats.block(a.id, false); b.e.plays.pick(g, 0); until("afterwards") { b.e.plays.guessOf(g).open }
-    }
-    @Test fun anOlderAppReadsWordsAndNeverTheAnswer() {
-        val f = FileRef(FileKind.IMAGE, "image/jpeg", 9, "blob", "secret-key", "hash", thumb = "small-picture")
-        val s = Packet("g", 1, Text("x", listOf(f), play = Play(ask = GuessAsk(three, Plays.seal(three, 1, "salt", "hash", "secret-key"))))).toBytes().decodeToString().substringBefore('\uFFFD')
-        assertFalse("secret-key" in s || "small-picture" in s); assertTrue("blob" in s); val t = json.decodeFromString(Packet.serializer(), s).body as Text
-        assertTrue("an older app takes a photo from here", t.files.isEmpty()); assertTrue(t.text.startsWith("Guess what I am doing:\n1. Cooking\n2. Reading") && "newest version" in t.text)
-        assertTrue("begin with “apple”" in Play(chain = ChainStart("apple")).plain)
-    }
-    @Test fun forwardedAndAnsweredItGivesNothingAway() = runBlocking {
-        val (a, b) = pair(); val c = person("Player"); befriend(a, c); val g = a.e.plays.ask(b.id, three, 1, a.photo())
-        a.e.chats.forward(listOf(a.e.dao.message(g)!!), listOf(c.id)); until("words only") { c.text(a.id).any { "Cooking" in it.body } }; val m = c.text(a.id).first { "Cooking" in it.body }; assertNull(m.play()); assertTrue(c.e.dao.files(m.guid).isEmpty())
-        val r = a.e.chats.send(b.id, "Well?", reply = a.e.dao.message(g)); b.has(r); assertTrue("no small picture in the quote", b.e.dao.message(r)!!.quoted()!!.thumb.isEmpty())
-    }
-    @Test fun aSecondPhoneAnswersToo() = runBlocking {
-        val (a, b, n) = two(); val g = a.e.plays.ask(b.id, three, 1, a.photo()); n.has(g); b.has(g); until("the tablet knows the answer and has the photo") { n.e.plays.guessOf(g).right == 1 && n.e.dao.files(g).size == 1 }
-        a.down(); b.e.plays.pick(g, 0); until("the tablet opens it") { b.e.plays.guessOf(g).open && n.e.plays.guessOf(g).open }; a.up(); until("and the phone hears of it", 40) { a.e.plays.guessOf(g).open }
-        val y = b.e.plays.ask(a.id, three, 2); a.has(y); n.has(y); n.e.plays.pick(y, 1); until("guessed on the tablet, seen on the phone") { a.e.plays.guessOf(y).open && a.e.plays.guessOf(y).pick == 1 }
-    }
+    @Test fun anOlderAppReadsWords() { assertTrue("begin with “apple”" in Play(ChainStart("apple")).plain) }
 
     // ---- word chain
 

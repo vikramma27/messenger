@@ -1,4 +1,4 @@
-"""What came with 1.9.0, once each, between two real apps: STEPS="e2e:connect,talk fresh:sos,room,guess,chain,status,pages". Each step ends on the other person's phone."""
+"""What came with 1.9.0, once each, between two real apps: STEPS="e2e:connect,talk fresh:sos,room,chain,status,pages". Each step ends on the other person's phone."""
 import time
 import e2e, emu
 from emu import adb, sh, shot, words, tap, tapif, see, find, nodes, write
@@ -48,12 +48,6 @@ def room():
     until('a player runs', playing, 20); print('players that run:', playing())
     assert not find('00:00 long'), 'the length of the song is not known'; e2e.down('Leave the room')
     tap('Leave the room'); time.sleep(3); shot('fresh-room-7-left'); front(A); time.sleep(2); shot('fresh-room-8-alone'); tapif('Leave the room'); time.sleep(1)
-
-def guess():
-    near(A, 'Contact', 'Guess what I am doing'); e2e.down('Three at random', exact=True); tap('Three at random', exact=True); time.sleep(1); [emu.swipe(540, 800, 540, 1900, 300) for _ in range(2)]; time.sleep(1); shot('fresh-guess-1-ideas'); f = fields(); print('fields:', [n[1] for n in f]); right = f[1][1]
-    knot = [n for n in nodes() if n[8] is not None and abs((n[3][1] + n[3][3]) // 2 - (f[1][3][1] + f[1][3][3]) // 2) < 90 and 'EditText' not in (n[4] or '')]; touch(knot[0][3]) if knot else touch([20, f[1][3][1], f[1][3][0], f[1][3][3]]); shot('fresh-guess-2-marked'); tap('Send', exact=True); time.sleep(3)
-    home(B); tap('Local User', exact=True); see(right, 60); time.sleep(1); shot('fresh-guess-3-asked'); tap(right); time.sleep(1); tap('This is my guess', exact=True); time.sleep(6); shot('fresh-guess-4-opened'); print('B:', words()[-14:]); assert not find('This is my guess'), 'the guess is still open'
-    home(A); tap('Contact', exact=True); time.sleep(3); shot('fresh-guess-5-told'); print('A:', words()[-14:])
 
 def chain():
     near(A, 'Contact', 'Word chain'); shot('fresh-chain-1-new'); write('The first word', 'apple'); hide(); tap('Begin', exact=True); time.sleep(3); shot('fresh-chain-2-begun')

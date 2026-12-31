@@ -57,7 +57,7 @@ internal object ByNumber {
     fun world(c: Context, number: String): String? {
         val t = c.getSystemService(TelephonyManager::class.java)
         val land = listOf(t?.simCountryIso, t?.networkCountryIso, Locale.getDefault().country).firstOrNull { !it.isNullOrBlank() } ?: return number.takeIf { it.startsWith("+") }
-        return PhoneNumberUtils.formatNumberToE164(number, land.uppercase(Locale.ROOT))
+        return PhoneNumberUtils.formatNumberToE164(number, land.uppercase(Locale.ROOT)) ?: number.takeIf { it.startsWith("+") } // an old phone does not know every new range of numbers
     }
     /** The phone's app for text messages, with the number and the words filled in. The person taps Send there. */
     fun message(number: String, i: Invite, app: String): Intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null)).putExtra("sms_body", i.message(app))

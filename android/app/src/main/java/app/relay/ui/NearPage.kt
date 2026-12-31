@@ -255,8 +255,7 @@ fun NearPage(chat: String) {
             }
             Section("Whenever there is time")
             Card {
-                Item("Guess what I am doing", "Three choices, one is true, and one guess", R.drawable.ic_help) { nav.go(Page.Guess(chat)) }
-                Line(); Item("Word chain", "One word each, on one thread", R.drawable.ic_link) { nav.go(Page.NewChain(chat)) }
+                Item("Word chain", "One word each, on one thread", R.drawable.ic_link) { nav.go(Page.NewChain(chat)) }
             }
             Section("A good time to call")
             Card { val (t, n) = suitsWords(b, LocalDate.now().toEpochDay()) { minuteWords(c, it) }; Item(t, n, R.drawable.ic_call) }

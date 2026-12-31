@@ -234,6 +234,7 @@ class Engine(
         s?.let { settings.value = it }
         // Before 1.5 every sign of a phone counted as its person, also what it did by itself: those times are wrong.
         tx { if (kv(SEEN_RIGHT) == null) { forgetSeen(); put(Kv(SEEN_RIGHT, ByteArray(0))) } }
+        tx { dropKvStarting(Plays.GUESS) }
         signedOut.value = tx { kv(OUT) }?.decodeToString()?.toLongOrNull() ?: 0
         unsure.value = tx { outboxGroups() }.toSet()
         m?.let(::use)
