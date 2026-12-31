@@ -143,7 +143,7 @@ class ListenAppTest {
         rule.runOnUiThread { studio.route.now.value = Route.Way("1", "Speaker", Route.Kind.SPEAKER) }; Thread.sleep(300); rule.waitForIdle(); assertEquals("not over the loudspeaker", 0f, v.loud)
         rule.runOnUiThread { studio.route.now.value = Route.Way("2", "Lamp", Route.Kind.BLUETOOTH) }; rule.see("Do you hear this call through headphones?"); assertEquals("not before that is said", 0f, v.loud); rule.shot("room-10-headphones")
         rule.tap("Yes, these are headphones"); rule.holds("heard, a little lower, the way the call goes") { v.loud in 0.5f..0.7f && v.call }
-        val c = graph.calls.now.value!!; rule.runOnUiThread { c.seats[0].voice.speaks = true }; rule.holds("lower while somebody speaks") { v.loud in 0.1f..0.2f }; rule.runOnUiThread { c.seats[0].voice.speaks = false }; rule.holds("and back") { v.loud > 0.5f }
+        val c = graph.calls.now.value!!; rule.runOnUiThread { repeat(4) { c.seats[0].voice.add(1f) } }; rule.holds("lower while somebody speaks") { v.loud in 0.1f..0.2f }; rule.runOnUiThread { c.seats[0].voice.rest() }; rule.holds("and back") { v.loud > 0.5f }
         rule.runOnUiThread { room.unplugged() }; assertEquals("pulled out: silent at once", 0f, v.loud); assertTrue("and the call's music is not stopped for the other", mine().state.playing)
         rule.runOnUiThread { graph.calls.now.value = null }; rule.holds("after the call as before") { v.loud > 0.9f && !v.call }
     }
@@ -156,7 +156,7 @@ class ListenAppTest {
     @Test fun anOlderAppIsNamedAndNoRoomIsLeft() {
         val g = song(app.phone, b.id); go(Page.Listen(b.id)); rule.work { e.listens.start(b.id, g); until("answered") { e.listens.of(b.id).knows } }
         // As an older app answers: with a confirmation, and without the word that a new one says.
-        rule.work { e.tx { put(Kv(Listens.KEY + b.id, json.encodeToString(ListenBook.serializer(), json.decodeFromString(ListenBook.serializer(), kv(Listens.KEY + b.id)!!.v.decodeToString()).copy(knows = false)).encodeToByteArray())) }; val i = e.listens.of(b.id).invite; b.e.tx { with(b.e.chats) { say(chat(app.phone.id)!!, Receipts(false, listOf(i))) } } }
+        rule.work { e.tx { put(Kv(Listens.KEY + b.id, json.encodeToString(ListenBook.serializer(), json.decodeFromString(ListenBook.serializer(), kv(Listens.KEY + b.id)!!.decodeToString()).copy(knows = false)).encodeToByteArray())) }; val i = e.listens.of(b.id).invite; b.e.whisper(listOf(app.phone.id), Receipts(false, listOf(i))) }
         rule.see("Host has an older version of the app"); rule.holds("nothing is open") { room.now.value == null }; rule.shot("room-11-older")
     }
 
@@ -172,7 +172,7 @@ class ListenAppTest {
     @Test fun aBlockedPersonIsInNoRoom() { together(); plays(); val v = voices.last(); rule.work { e.chats.block(b.id, true) }; rule.holds("over") { v.released && mine().over } }
 
     @Test fun afterHoursItClosesByItself() {
-        together(); rule.work { e.tx { put(Kv(Listens.KEY + b.id, json.encodeToString(ListenBook.serializer(), json.decodeFromString(ListenBook.serializer(), kv(Listens.KEY + b.id)!!.v.decodeToString()).copy(pressed = e.now() - Listens.IDLE)).encodeToByteArray())) } }; rule.holds("closed") { room.now.value == null && mine().over }
+        together(); rule.work { e.tx { put(Kv(Listens.KEY + b.id, json.encodeToString(ListenBook.serializer(), json.decodeFromString(ListenBook.serializer(), kv(Listens.KEY + b.id)!!.decodeToString()).copy(pressed = e.now() - Listens.IDLE)).encodeToByteArray())) } }; rule.holds("closed") { room.now.value == null && mine().over }
     }
 
     @Test @Config(qualifiers = "w320dp-h568dp-night", fontScale = 1.5f) fun onASmallPhoneWithLargeLettersEverythingIsReached() {
