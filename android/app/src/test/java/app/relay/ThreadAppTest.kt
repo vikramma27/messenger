@@ -20,6 +20,7 @@ import app.relay.core.Phone
 import app.relay.core.Preview
 import app.relay.core.Relay
 import app.relay.core.ThreadBook
+import app.relay.core.Threads
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
@@ -79,7 +80,7 @@ class ThreadAppTest {
 
     @Test fun aCountdownIsMadeFilledAndSent() {
         go(Page.Talk(b.id)); rule.tap("Attach"); rule.tap("Countdown"); rule.see("A new countdown"); rule.tap("Trip"); rule.see("Until we leave"); rule.tap("One knot less"); rule.shot("thread-1-form"); rule.tap("Go on to the knots")
-        rule.see("Not sent yet", 5).let { }; val d = rule.work { e.threads.booksFlow(b.id).first() }.single(); assertTrue(d.draft); assertEquals(1, d.look); assertTrue(rule.words(), "Start it and send it" in rule.words())
+        rule.see("Touch a knot and tie something in"); val d = rule.work { e.threads.booksFlow(b.id).first() }.single(); assertTrue(d.draft); assertEquals(1, d.look); assertTrue(rule.words(), "Start it and send it" in rule.words())
         rule.tap("Empty. Touch to tie something in"); rule.write("Your words", "Pack the warm socks"); rule.shot("thread-2-sheet"); rule.tap("Tie it in"); rule.see("Words: Pack the warm socks"); rule.tap("Empty. Touch to tie something in"); rule.tap("Poll"); rule.write("Your question", "Window or aisle?"); rule.write("Choice 1", "Window"); rule.write("Choice 2", "Aisle"); rule.tap("Tie it in"); rule.see("A poll: Window or aisle?")
         rule.shot("thread-3-draft"); rule.tap("Start it and send it"); rule.holds("there") { rule.work { b.e.threads.of(app.phone.id, d.id) }?.knots?.size == 2 }; rule.see("The next knot opens in"); rule.shot("thread-4-running")
         go(Page.Talk(b.id)); rule.see("Until we leave"); rule.see("The next knot opens in"); rule.shot("thread-5-chat")
@@ -131,6 +132,6 @@ class ThreadAppTest {
         val h = Engine.HOUR; assertEquals("less than a minute", leftWords(20_000)); assertEquals("12 min", leftWords(12 * 60_000)); assertEquals("4 h 12 min", leftWords(4 * h + 12 * 60_000)); assertEquals("1 day", leftWords(24 * h)); assertEquals("3 days 4 h", leftWords(76 * h))
         val z = ZoneId.of("Asia/Kolkata"); val d = LocalDate.of(2027, 5, 1); assertEquals(d, firstDay(480, d.atTime(7, 0).atZone(z))); assertEquals("ten minutes are not enough", d.plusDays(1), firstDay(480, d.atTime(7, 55).atZone(z))); assertEquals(d.plusDays(1), firstDay(480, d.atTime(20, 0).atZone(z)))
         fun at(x: LocalDateTime) = x.atZone(z).toInstant().toEpochMilli(); val k = ThreadBook("i", "c", "a", "t", 0, listOf(at(d.atTime(20, 0)), at(d.plusDays(1).atTime(20, 0))), true, made = 1, at = 1, knots = mapOf(0 to Knot("p", "a", 1, 1), 1 to Knot("q", "a", 1, 1)))
-        assertTrue("on the day it glows", today(k, at(d.atTime(6, 0)), "b", z)); assertFalse("not the evening before", today(k, at(d.minusDays(1).atTime(23, 0)), "b", z)); assertFalse(today(k.copy(draft = true), at(d.atTime(6, 0)), "b", z)); assertEquals("The next knot opens in 2 h", threadState(k, at(d.atTime(18, 0)), "b")); assertEquals(app.relay.core.Threads.LOOKS, LOOKS.size)
+        assertTrue("on the day it glows", today(k, at(d.atTime(6, 0)), "b", z)); assertFalse("not the evening before", today(k, at(d.minusDays(1).atTime(23, 0)), "b", z)); assertFalse(today(k.copy(draft = true), at(d.atTime(6, 0)), "b", z)); assertEquals("The next knot opens in 2 h", threadState(k, at(d.atTime(18, 0)), "b")); assertEquals(Threads.LOOKS, LOOKS.size)
     }
 }

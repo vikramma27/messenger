@@ -140,7 +140,7 @@ class Threads internal constructor(private val e: Engine) {
     suspend fun plan(chat: String, title: String, look: Int, times: List<Long>, sealed: Boolean, fill: Boolean, open: Boolean, id: String? = null): String = e.tx {
         val t = title.trim().take(WorldCard.TITLE); require(t.isNotEmpty()) { "thread_title" }; require(fits(times)) { "thread_days" }
         val c = with(e.chats) { speakable(chat) }; val now = e.now(); check(times.first() > now) { "thread_past" }; val old = id?.let { book(chat, it)?.takeIf { b -> b.draft } ?: error("gone") }
-        val b = (old ?: ThreadBook(newId(), chat, e.need().id, t, look, times, sealed, made = now, at = now)).copy(title = t, look = look.coerceIn(0, LOOKS - 1), times = times, sealed = sealed, fill = fill && c.kind == ChatKind.GROUP, open = open && c.kind == ChatKind.GROUP)
+        val b = (old ?: ThreadBook(newId(), chat, e.need().id, t, look, times, sealed, made = now, at = now, draft = true)).copy(title = t, look = look.coerceIn(0, LOOKS - 1), times = times, sealed = sealed, fill = fill && c.kind == ChatKind.GROUP, open = open && c.kind == ChatKind.GROUP)
         b.knots.filterKeys { it !in times.indices }.forEach { (n, k) -> dropPart(k); dropKv(KNOT + spot(chat, b.id, n)) }
         keep(b.copy(knots = b.knots.filterKeys { it in times.indices })); b.id
     }
