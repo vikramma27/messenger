@@ -9,7 +9,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.befriend
+import app.relay.core.SendState
 import app.relay.core.join
+import app.relay.core.until
 import app.relay.ui.Page
 import app.relay.ui.greetingWords
 import org.junit.After
@@ -85,7 +87,7 @@ class NearAppTest {
     }
 
     @Test fun aQuestionAskedBeforeLeadsThere() {
-        val g = rule.work { e.chats.send(b.id, "When does the train to Madurai leave?").also { g -> e.tx { update(message(g)!!.copy(at = e.now() - 2 * 86_400_000L)) } } }
+        val g = rule.work { e.chats.send(b.id, "When does the train to Madurai leave?").also { g -> until("it is there, and that has come back") { (e.dao.message(g)?.state ?: 0) >= SendState.DELIVERED }; e.tx { update(message(g)!!.copy(at = e.now() - 2 * 86_400_000L)) } } }
         go(Page.Talk(b.id)); rule.write("Message", "When does the Madurai train leave?"); rule.see("You asked this before"); rule.shot("near-9-before"); rule.tap("Show the question"); assertEquals(g, rule.work { e.nears.asked(b.id, "When does the Madurai train leave?") }?.guid)
         rule.tap("Not now"); rule.gone("Not now")
         rule.work { e.save { it.copy(askedBefore = false) } }; rule.write("Message", ""); rule.write("Message", "When does the Madurai train leave now?"); rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle(); assertTrue("You asked this before" !in rule.words())

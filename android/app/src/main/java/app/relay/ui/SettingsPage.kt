@@ -74,8 +74,8 @@ fun SettingsPage(section: String) {
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val online by a.engine.online.collectAsStateWithLifecycle()
     fun set(f: (Settings) -> Settings) { a.run { engine.save(f) } }
-    val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "recording" -> "Recording calls"; "volume" -> "Volume"; "delivery" -> "Connection"; "assistant" -> "Assistant"; "look" -> "Text size and look"; "storage" -> "Storage and data"; "about" -> "About"; else -> "Settings" }
-    val sign = when (section) { "privacy" -> R.drawable.ic_shield_person; "chats" -> R.drawable.ic_chat_bubble; "notifications" -> if (s.notify) R.drawable.ic_notifications else R.drawable.ic_notifications_off; "calls" -> R.drawable.ic_call; "recording" -> R.drawable.ic_record; "volume" -> R.drawable.ic_volume_up; "delivery" -> if (online == Online.OFF) R.drawable.ic_wifi_off else R.drawable.ic_sync; "assistant" -> R.drawable.ic_assist; "look" -> R.drawable.ic_access; "storage" -> R.drawable.ic_storage; "about" -> R.drawable.ic_info; else -> R.drawable.ic_settings }
+    val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "recording" -> "Recording calls"; "volume" -> "Volume"; "delivery" -> "Connection"; "assistant" -> "Assistant"; "look" -> "Text size and look"; "storage" -> "Storage and data"; "about" -> "About"; "update" -> "New versions"; else -> "Settings" }
+    val sign = when (section) { "privacy" -> R.drawable.ic_shield_person; "chats" -> R.drawable.ic_chat_bubble; "notifications" -> if (s.notify) R.drawable.ic_notifications else R.drawable.ic_notifications_off; "calls" -> R.drawable.ic_call; "recording" -> R.drawable.ic_record; "volume" -> R.drawable.ic_volume_up; "delivery" -> if (online == Online.OFF) R.drawable.ic_wifi_off else R.drawable.ic_sync; "assistant" -> R.drawable.ic_assist; "look" -> R.drawable.ic_access; "storage" -> R.drawable.ic_storage; "about" -> R.drawable.ic_info; "update" -> R.drawable.ic_download; else -> R.drawable.ic_settings }
     val cloth = rememberCloth(); val dye = Ui.c.dyes[4]
     // What is switched off here is said by the sign in the cloth, too: a wave runs through it, and another one is woven in.
     val known = remember { intArrayOf(sign) }; LaunchedEffect(sign) { if (known[0] != sign) { known[0] = sign; cloth.pluck() } }
@@ -93,6 +93,7 @@ fun SettingsPage(section: String) {
                 "look" -> LookPart(s, { set(it) })
                 "storage" -> StoragePart(s, { set(it) })
                 "about" -> AboutPart()
+                "update" -> UpdatePart(s) { set(it) }
                 else -> Overview(s, { set(it) })
             }
         }
@@ -144,6 +145,8 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Item("Assistant", if (s.ai) "On, runs on this phone" else "Off", R.drawable.ic_assist, onClick = go("assistant")); Line()
         Item("Storage and data", null, R.drawable.ic_storage, onClick = go("storage")); Line()
         Item("Connection", if (online == Online.ON) "Connected" else "Not connected", R.drawable.ic_sync, onClick = go("delivery")); Line()
+        val newest by a.graph.updates.state.collectAsStateWithLifecycle()
+        Item("New versions", newest.version?.let { "Version ${it.version} is there" } ?: if (s.updateCheck) "The app looks for them by itself" else "Only when you look", R.drawable.ic_download, onClick = go("update")); Line()
         Item("About", null, R.drawable.ic_info, onClick = go("about"))
     }
 }

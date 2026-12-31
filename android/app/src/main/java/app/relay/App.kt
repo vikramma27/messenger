@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import app.relay.work.Updates
 import app.relay.work.Morning
 import app.relay.ai.Assistant
 import app.relay.ai.Tongues
@@ -157,6 +158,8 @@ open class Graph(val app: Application) {
     /** Looks at the phone's step counter, if the person wants it. */
     val strides by lazy { Strides(this) }
     private val otherCalls by lazy { OtherCalls(this) }
+    /** New versions of the app itself. */
+    val updates by lazy { Updates(this) }
     /** The copy in the person's own cloud; tests put a folder here. */
     open val attics by lazy { Attics(app, googleGrant(app), secrets) }
     /** How many bytes recordings of calls take. They lie outside the files of the chats: the page about room only counts them. */
@@ -243,6 +246,7 @@ open class Graph(val app: Application) {
         } }
         delivery.start(e)
         strides.start(e)
+        updates.start(e)
         otherCalls.start(e)
         // Connected while the app is on screen (and a moment after), during calls, uploads, live location and after a wake-up.
         // In the background only when Google does not wake this phone and the person wants messages at once: the own line.

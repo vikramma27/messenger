@@ -61,6 +61,9 @@ android {
         buildConfigField("String", "SCHEME", "\"${brand("scheme")}\"")
         // The website: the pages of the repository that also holds the installer.
         buildConfigField("String", "PAGES", brand("download").split('/').let { "\"https://${it[3]}.github.io/${it[4]}/\"" })
+        // The small file that names the newest version, and the installer beside it. A test build may look elsewhere: brand.properties, updates=
+        buildConfigField("String", "UPDATES", "\"${brand.getProperty("updates") ?: (brand("download").substringBeforeLast('/') + "/update.json")}\"")
+        buildConfigField("String", "INSTALLER", "\"${brand("download").substringAfterLast('/')}\"")
         // The one service the app speaks to. A test build may name another one: -Pserver=host:port -PserverPin=<key>.
         buildConfigField("String", "SERVER", "\"${providers.gradleProperty("server").getOrElse(brand("server"))}\"")
         buildConfigField("String", "SERVER_PIN", "\"${providers.gradleProperty("serverPin").getOrElse("")}\"")

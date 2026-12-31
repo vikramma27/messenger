@@ -82,6 +82,12 @@ data class Settings(
     val aiLanguage: String = "en",
     val aiLock: Boolean = false, // what was talked about opens only with the finger, the face or the code
     val aiLockAsked: Boolean = false, // the card that offers it was answered
+    // new versions of the app, from its own releases
+    val updateCheck: Boolean = true,
+    val updateLoad: Boolean = true,
+    val updateMobile: Boolean = false, // also over mobile data
+    val updateInstall: Boolean = true, // while nobody uses the app; Android must have allowed it once
+    val updateSeen: Long = 0, // the version whose card in the list of chats was put away
     // backup
     val backupFolder: String = "",
     val backupMedia: Boolean = true,

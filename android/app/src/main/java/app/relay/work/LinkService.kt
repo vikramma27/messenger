@@ -101,6 +101,7 @@ class BootReceiver : BroadcastReceiver() {
         if (i.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)) return
         val done = goAsync()
         c.graph.scope.launch {
+            if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) c.graph.updates.renewed()
             withTimeoutOrNull(8_000) {
                 val e = c.graph.ready()
                 if (i.action == Intent.ACTION_TIME_CHANGED) e.clockMoved()

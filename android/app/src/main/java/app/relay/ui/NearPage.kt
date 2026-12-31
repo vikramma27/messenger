@@ -285,7 +285,7 @@ private fun PatchTile(p: Patch, name: String, sew: Boolean) = Column(
 private fun PatchSheet(chat: String, name: String, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
     var kind by rememberSaveable { mutableIntStateOf(0) }; var text by rememberSaveable { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = 20.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say("A thank-you for $name", Type.title)
         FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
             Nears.PATCHES.forEach { k -> Box(Modifier.size(76.dp).clip(Shape.m).background(if (k == kind) Ui.dye.tint else Color.Transparent).clickable(onClickLabel = "Choose it", role = Role.RadioButton) { kind = k }.semantics { contentDescription = PATCH_WORDS[k] }, Alignment.Center) { PatchView(k, false, Modifier.size(64.dp)) } }
@@ -300,7 +300,7 @@ private fun PatchSheet(chat: String, name: String, onClose: () -> Unit) = Sheet(
 private fun GreetingSheet(chat: String, b: NearBook, language: String, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
     var morning by rememberSaveable { mutableStateOf(b.wordsMorning) }; var night by rememberSaveable { mutableStateOf(b.wordsNight) }
-    Column(Modifier.padding(horizontal = 20.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say("Your words", Type.title)
         Field(morning, { morning = it.take(Nears.TEXT) }, "In the morning", hint = greetingWords(true, language))
         Field(night, { night = it.take(Nears.TEXT) }, "At night", hint = greetingWords(false, language))
