@@ -8,7 +8,7 @@ The lock of the assistant asks again by itself after its question was put away o
 
 Calls over the locked screen: Android switches them off for everything that is installed by hand. An update from inside the app now hands on what was allowed, and the note says why it happened.
 
-Waking somebody up: when nobody answers, your phone rings for a minute and offers to call; that call rings on their phone also when it is silent, if they agreed to it. A recorded voice goes on after "I am coming", to its end, and can wake alone, without bells. "5, 10, 15 minutes" and a time of your own stand on the ringing page already. The assistant writes the words for the morning, in English, Tamil or Tanglish.
+Waking somebody up: when nobody answers, your phone rings for a minute and offers to call; that call rings on their phone also when it is silent, if they agreed to it. A recorded voice goes on after "I am coming", to its end, and can wake alone, without bells. What you record or choose for it stays when the phone is turned. "5, 10, 15 minutes" and a time of your own stand on the ringing page already. The assistant writes the words for the morning, in English, Tamil or Tanglish.
 
 Countdowns: a cord with a knot for each day, for two, for a group or for yourself. In a knot lie words, a picture, a voice, a question, a clue or a poll, and on its day it is drawn open by finger. You choose whether each key leaves your phone only on its day, or everything opens on time without it. At the end there is a page to look back, and a picture of it. When somebody leaves, is removed or blocked, their knots say plainly that they stay shut, and those of the others go on.
 

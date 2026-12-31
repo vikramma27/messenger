@@ -6,10 +6,12 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.media.MediaDataSource
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.relay.calls.Call
 import app.relay.core.FileKind
 import app.relay.core.FileState
 import app.relay.core.Kv
@@ -77,7 +79,7 @@ class WakeAppTest {
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
         b = rule.work { relay.join("Host", "host") }; rule.work { befriend(app.phone, b) }; rule.see("Chats")
     }
-    @After fun tearDown() { Morning.clock = System::currentTimeMillis; Morning.loud = ::Bells; MorningVoice.hush(); MorningVoice.mouth = ::PhoneMouth; Morning.now.value = null; Morning.seen = false; runCatching { b.close() }; app.phone.close(); relay.close() }
+    @After fun tearDown() { app.graph.calls.now.value = null; app.graph.lock.shown.value = false; Morning.clock = System::currentTimeMillis; Morning.loud = ::Bells; MorningVoice.hush(); MorningVoice.mouth = ::PhoneMouth; Morning.now.value = null; Morning.seen = false; runCatching { b.close() }; app.phone.close(); relay.close() }
 
     private fun waitFor(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); shadowOf(android.os.Looper.getMainLooper()).idle(); ok() } } catch (x: Throwable) { throw AssertionError("$what. On screen: ${rule.words()}", x) }
     private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }; rule.waitForIdle() }
@@ -238,6 +240,44 @@ class WakeAppTest {
         assertTrue(Morning.unable(app) and Unable.QUIET != 0); audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 3, 0); assertEquals(0, Morning.unable(app) and (Unable.QUIET or Unable.ALARM))
         org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false); val id = agreed(); assertTrue(Morning.unable(app) and Unable.ALARM != 0)
         waitFor("the other one knows") { theirs(id).flags and Unable.ALARM != 0 }; go(Page.Wake(b.id, id)); rule.see("Allow alarms")
+    }
+
+    // ---- the voice, and a phone that is turned
+
+    private fun turn() { rule.activityRule.scenario.recreate(); rule.waitForIdle() }
+    private fun recorded() = app.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("voice") && it.name.endsWith(".ogg") }
+    private fun record() { rule.tap("Your voice"); rule.tap("Record your voice"); rule.see("Recording 0:"); assertTrue("it records", FakeMic.all.last().millis > 0) }
+    private fun recording() { shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO); recorded().forEach { it.delete() }; go(Page.Wake(b.id)); record() }
+    private fun micIsBack() = waitFor("the microphone is given back") { FakeMic.all.last().millis == 0L }
+
+    /** Turned while it records and after: the recording ends there, waits, and goes with the wake-up. */
+    @Test fun aRecordedVoiceStaysWhenThePhoneIsTurned() {
+        recording(); turn(); micIsBack(); rule.see("Your voice, 0:02"); turn(); rule.see("Your voice, 0:02"); rule.shot("wake-14-voice-kept"); rule.tap("Ask Host"); waitFor("asked with the voice") { e.dao.wakesOf(b.id).singleOrNull()?.let { it.kind == WakeKind.VOICE && it.voice.isNotEmpty() } == true }
+        val said = e.dao.wakesOf(b.id).single().voice; waitFor("it is there") { b.e.dao.latest(app.phone.id, 9).any { x -> x.message.guid == said && x.files.singleOrNull()?.let { it.kind == FileKind.VOICE && it.millis == 2_500L } == true } }; waitFor("nothing readable is left lying") { recorded().isEmpty() }
+    }
+    /** Time, day, days, kind, words and both switches; also a clock that stands open. */
+    @Test fun nothingChosenIsLostWhenThePhoneIsTurned() {
+        go(Page.Wake(b.id)); rule.tap("Your voice"); rule.tap("Only your voice"); rule.tap("Your words"); rule.write("Your words", "The bus at"); rule.tap("Call if nobody answers"); rule.tap("Some days"); rule.tap("Sun"); rule.tap("Time"); rule.cord("Hour", 8); turn(); rule.tap("Choose"); rule.see("8:00 AM"); turn()
+        rule.see("8:00 AM"); rule.see("The bus at"); rule.tap("Your voice"); assertTrue("the switch stays on", rule.onAllNodes(hasText("Only your voice", substring = true) and isOn()).fetchSemanticsNodes(false).isNotEmpty()); rule.tap("Your words"); rule.tap("Ask Host"); waitFor("asked") { e.dao.wakesOf(b.id).size == 1 }; val x = e.dao.wakesOf(b.id).single()
+        assertEquals(480, x.minute); assertEquals(Repeat.WEEKDAYS, x.repeat); assertEquals("Monday to Friday, and Sunday", 0x5f, x.days); assertEquals(WakeKind.WORDS, x.kind); assertEquals("The bus at", x.text); rule.work { e.wakes.more(x.id) }.let { assertTrue(it.call) }
+    }
+    /** One that was asked for already is changed, and the phone is turned: what was there does not come back over it. */
+    @Test fun aChangeStaysWhenThePhoneIsTurned() {
+        val id = iAsk(); go(Page.Wake(b.id, id)); rule.see("Save"); rule.write("A few words", "Later today"); rule.tap("Every day"); rule.tap("Call if nobody answers"); rule.tap("Take it back"); rule.see("Take this wake-up back?"); turn(); rule.see("Take this wake-up back?"); rule.tap("Cancel"); rule.see("Later today"); rule.tap("Save")
+        waitFor("changed") { mine(id).text == "Later today" }; assertEquals(Repeat.DAILY, mine(id).repeat); assertFalse(rule.work { e.wakes.more(id) }.call)
+    }
+    /** The page is left, a call comes, the app is left or locked: nobody listens any more. */
+    @Test fun theMicrophoneIsGivenBack() {
+        recording(); rule.runOnUiThread { app.graph.calls.now.value = Call("c1", b.id, false, false, b.id, "Host", null, e.now(), false) }; micIsBack(); rule.runOnUiThread { app.graph.calls.now.value = null }; rule.see("Your voice, 0:02")
+        rule.tap("Your voice, 0:02"); rule.see("Recording 0:"); rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); assertEquals("the app is left", 0L, FakeMic.all.last().millis); rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); rule.see("Your voice, 0:02")
+        rule.tap("Your voice, 0:02"); rule.see("Recording 0:"); app.graph.lock.shown.value = true; rule.gone("Ask Host"); micIsBack(); app.graph.lock.shown.value = false; rule.see("Your voice, 0:02")
+        rule.tap("Your voice, 0:02"); rule.see("Recording 0:"); rule.tap("Gentle bells"); micIsBack(); rule.tap("Your voice"); rule.see("Your voice, 0:02"); rule.tap("Your voice, 0:02"); rule.see("Recording 0:")
+        rule.tap("Back"); micIsBack(); waitFor("nothing is kept of it") { recorded().isEmpty() }
+    }
+    /** It cannot be asked for: the recording is still there, and does not go to the chat twice. */
+    @Test fun aVoiceThatCouldNotBeAskedWithIsNotLost() {
+        val all = (0 until Wakes.MOST).map { i -> rule.work { e.wakes.ask(b.id, 360 + i, Repeat.ONCE, 0, tomorrow.toEpochDay()) } }; recording(); rule.tap("Recording"); rule.see("Your voice, 0:02"); rule.tap("Ask Host"); rule.see("as many wake-ups here"); rule.see("Your voice, 0:02"); turn()
+        rule.work { e.wakes.stop(all.first()) }; rule.tap("Ask Host"); waitFor("asked") { e.dao.wakesOf(b.id).any { it.kind == WakeKind.VOICE } }; assertEquals("once in the chat", 1, e.dao.latest(b.id, 50).flatMap { it.files }.count { it.kind == FileKind.VOICE })
     }
 
     /** What a person reads when it does not go: about wake-ups, not about groups. */

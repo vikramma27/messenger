@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**2832 cases, 3 of them open.**
+**2837 cases, 3 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -28,7 +28,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-PLAY.md | a game in the chat of two people: the word chain | 27 | 0 |
 | EDGES-POINTS.md | the second cloud, greetings with the sun, thank-yous counted, who sees when I was here, battery help, four words, new words | 63 | 0 |
 | EDGES-RECORDING.md | recording calls: file, sound, picture, when, the place for them | 66 | 0 |
-| EDGES-REVIEW.md | what a second reading of the whole app found | 232 | 3 |
+| EDGES-REVIEW.md | what a second reading of the whole app found | 237 | 3 |
 | EDGES-ROSEWOOD.md | Rosewood: carrom on a polished board | 80 | 0 |
 | EDGES-SERVICE.md | the service, the invitation page, the website | 70 | 0 |
 | EDGES-TWOFOLD.md | the game Twofold: its secret, its lock, the hand, the table | 61 | 0 |
