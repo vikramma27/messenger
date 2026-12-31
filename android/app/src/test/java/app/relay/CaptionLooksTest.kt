@@ -111,6 +111,18 @@ class CaptionLooksTest {
 
     @Test fun aPhoneWithoutTheRecogniserOffersNothing() { graph.ears.can = false; val c = call(false); show { CallScreen(c, false, false, {}, {}) }; rule.tap("More"); rule.see("Open the chat"); assertFalse("Captions" in rule.words()) }
 
+    /** Tamil letters need taller lines: the room is as high as whole lines of them, so that none is cut in half. */
+    @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun noLineIsCutInHalf() {
+        for (scale in listOf(1f, 1.6f, 2f)) for ((script, words) in listOf("tamil" to TAMIL, "mixed" to "$TAMIL $LONG", "english" to LONG)) {
+            val c = call(false); show(Theme.LIGHT, scale) { CallScreen(c, false, false, {}, {}) }; on(c, words)
+            val room = box("caption-room").single().height; val lay = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+            rule.onNode(hasTestTag("caption-words"), true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(lay)
+            val l = lay.single(); val top = l.size.height - room; assertTrue("$script at $scale fills the room", l.lineCount >= 2 && top > 0)
+            val off = (0 until l.lineCount).minOf { kotlin.math.abs(l.getLineTop(it) - top) }; assertTrue("$script at $scale: a line is cut by $off of ${l.getLineBottom(0) - l.getLineTop(0)}", off < 6f)
+            rule.shot("captions-lines-$script-$scale"); rule.runOnUiThread { graph.captions.stop(c) }; rule.waitForIdle(); said.clear(); graph.ears.begun = 0
+        }
+    }
+
     /** Over a locked phone nothing that is said can be read, and a hidden chat names nobody. */
     @Test fun aLockedPhoneShowsNoWords() {
         val c = call(false); show { CallScreen(c, false, false, {}, {}) }; on(c, "a secret word"); rule.runOnUiThread { c.shut = true }; rule.see("Unlock the phone to read"); assertFalse("a secret word" in rule.words())
@@ -127,5 +139,5 @@ class CaptionLooksTest {
 
     @Test fun theSmallWindowSaysItToo() { val c = call(true).also { it.seats[0].reads = "ta 1" }; show { Box(Modifier.size(180.dp, 320.dp)) { CallScreen(c, true, false, {}, {}) } }; rule.see("Contact has captions on"); rule.shot("captions-small") }
 
-    private companion object { const val LONG = "We take the longer way along the river and wait for you at the corner. The train is late today, so there is time enough. Bring the blue umbrella, it looks like rain." }
+    private companion object { const val TAMIL = "நாங்கள் ஆற்றின் கரையில் நடந்து வருகிறோம். நீங்கள் மூலையில் காத்திருங்கள். ரயில் இன்று தாமதமாக வரும், அதனால் நேரம் இருக்கிறது."; const val LONG = "We take the longer way along the river and wait for you at the corner. The train is late today, so there is time enough. Bring the blue umbrella, it looks like rain." }
 }

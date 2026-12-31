@@ -307,7 +307,7 @@ class ManyTest {
         fun told(people: Int, can: Int) = sent.any { (to, x) -> to == friend.id && x.what == "live" && x.people.size == people && x.can == can }
         wait("who is not in it hears that it holds six") { told(6, 0) }
         all.values.last().go()
-        wait("and thirty-two once the older app has left") { told(5, 1) }
+        wait("and thirty-two once the older app has left") { told(5, Calls.CAN) }
     }
 
     /** Whoever does not show this phone's picture gets none, without a word on the page; shown again it goes on, no larger than it is shown. */

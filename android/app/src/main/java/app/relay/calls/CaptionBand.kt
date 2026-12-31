@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -33,9 +34,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
@@ -54,6 +57,7 @@ import app.relay.ui.Say
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.cloth
+import app.relay.ui.forText
 import app.relay.ui.size
 
 /**
@@ -64,7 +68,7 @@ import app.relay.ui.size
 fun Banded(c: Call?, content: @Composable () -> Unit) {
     val on = c != null && c.stage != Stage.OVER && c.stage != Stage.ASKING && (c.captions.step != Written.Step.OFF || c.readBy.isNotEmpty())
     Column(Modifier.fillMaxSize()) {
-        if (on) Band(c!!)
+        if (on) Band(c)
         Box(Modifier.weight(1f).fillMaxWidth().then(if (on) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier), propagateMinConstraints = true) { content() }
     }
 }
@@ -94,18 +98,20 @@ private fun Words(c: Call, ink: Color) {
     val shut = c.shut || c.veiled || lock
     val d = LocalDensity.current
     val high = with(d) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val style = Type.body
+    val letter = if (w.tongue?.code == "ta") "\u0B85" else "A"; val style = Type.body.forText(letter) // Tamil stands in taller lines, also where an English word is among them
     val lines = if (high < 480.dp) 1 else if (high < 700.dp || d.fontScale > 1.5f || c.atTable != null) 2 else 3
     Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Say("${c.name} · ${w.tongue?.name.orEmpty()}, with mistakes", Type.caption, color = ink.copy(alpha = 0.85f), lines = 1)
-            Box(Modifier.fillMaxWidth().height(with(d) { style.lineHeight.toDp() } * lines + 2.dp).clipToBounds(), Alignment.BottomStart) {
+            Box(Modifier.fillMaxWidth().clipToBounds()) {
+                // Empty lines of the same letters give the height: so a line is there whole or not at all, in every script and size.
+                Say(List(lines) { letter }.joinToString("\n"), style, Modifier.alpha(0f).clearAndSetSemantics { testTag = "caption-room" })
                 val text = when {
                     shut -> "Unlock the phone to read the captions."
                     w.step == Written.Step.ASKS -> "Telling ${c.name} that captions are on…"
                     else -> w.text.ifEmpty { "Listening…" }
                 }
-                Say(text, style, Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true).testTag("caption-words"), ink.copy(alpha = if (shut || w.text.isEmpty()) 0.75f else 1f))
+                Say(text, style, Modifier.matchParentSize().wrapContentHeight(Alignment.Bottom, unbounded = true).testTag("caption-words"), ink.copy(alpha = if (shut || w.text.isEmpty()) 0.75f else 1f))
             }
         }
         IconBtn(R.drawable.ic_close, "Turn captions off", tint = ink) { a.graph.captions.stop(c) }
