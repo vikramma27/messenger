@@ -177,7 +177,7 @@ fun ThreadPage(chat: String, id: String) {
             val bare = x.times.size - x.knots.size; if (bare > 0) Say(if (x.fill) "${count(bare, "knot is", "knots are")} empty. Everybody in the group can fill them later." else "${count(bare, "knot is", "knots are")} still empty. You can fill them later, until their day.", Type.caption, color = Ui.c.text2)
             Button(if (self) "Start it" else "Start it and send it", Modifier.fillMaxWidth(), enabled = x.knots.isNotEmpty() || x.fill, busy = busy) { if (!busy) { busy = true; a.run { try { engine.threads.start(chat, id) } finally { busy = false } } } }
         }
-    } 
+    }
         if (fill in x.times.indices) KnotSheet(x, fill, rows[fill]?.inside) { fill = -1 }
         when {
             asks == "discard" -> Ask("Throw it away?", "What you have tied in is deleted. Nobody has got it yet.", "Throw away", onNo = { asks = "" }) { asks = ""; a.run({ nav.back() }) { engine.threads.discard(chat, id) } }
@@ -223,7 +223,7 @@ private fun KnotLine(b: ThreadBook, n: Int, s: KnotIs, k: Knot?, inside: KnotIns
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Say(dayAndTime(c, a.wall(b.times[n])), Type.titleSmall, Modifier.weight(1f)); if (k?.lock == true && !shows) Glyph(R.drawable.ic_key, size = 18.dp, tint = Ui.c.text2, label = "The next knot waits for an answer to this one") }
             if (note.isNotEmpty()) Say(note, Type.bodySmall, color = Ui.c.text2, lines = 3)
             if (pull) PullKnot(onOpen)
-            if (shows) Column(Modifier.unrolls({ roll.value }, Ui.dye.tint, Ui.dye.solid)) { if (inside == null) Say("This knot cannot be read on this phone.", Type.body, color = Ui.c.text2) else InsideView(b, n, k!!, inside, said, me, names, answers = !own && b.stopped == 0L || self) }
+            if (shows) Column(Modifier.unrolls({ roll.value }, Ui.dye.tint, Ui.dye.solid)) { if (inside == null) Say("This knot cannot be read on this phone.", Type.body, color = Ui.c.text2) else InsideView(b, n, k, inside, said, me, names, answers = !own && b.stopped == 0L || self) }
         }
     }
 }

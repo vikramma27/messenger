@@ -462,6 +462,7 @@ internal class Inbox(private val e: Engine) {
             }
             dropMembers(id)
             b.people.forEach { put(Member(id, it.id, it.admin)) }
+            after { e.upkeep() } // who is new gets the countdowns of this phone
             val base = old ?: Chat(id, ChatKind.GROUP, lastAt = ts)
             // The same picture as before: what this phone shows stays, which may be a new one that is still on its way up.
             val same = kv("picture/$id")?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()).hash } == b.avatar?.hash

@@ -100,7 +100,8 @@ class ThreadAppTest {
     }
     @Test fun itIsToldQuietlyAndAHiddenChatSaysNothing() {
         home(); val id = theirs(5, 900, words("Secret words") to false, words("x") to false); rule.holds("told", 30) { "A knot can be opened" in titles() }
-        fun all() = notes.activeNotifications.joinToString { "${it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)} ${it.notification.extras.getCharSequence(Notification.EXTRA_TEXT)}" }; assertTrue(all(), "Until we leave" in all() && "Secret words" !in all()); rule.work { e.threads.open(b.id, id, 0) }; rule.holds("gone once it is open") { "A knot can be opened" !in titles() }
+        fun all() = notes.activeNotifications.joinToString { "${it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)} ${it.notification.extras.getCharSequence(Notification.EXTRA_TEXT)}" }
+        assertTrue(all(), "Until we leave" in all() && "Secret words" !in all()); rule.work { e.threads.open(b.id, id, 0) }; rule.holds("gone once it is open") { "A knot can be opened" !in titles() }
         rule.work { e.chats.change(b.id) { it.copy(locked = true) } }; notes.cancelAll(); theirs(5, 900, words("Hidden words") to false, title = "Very private"); rule.holds("without a name", 30) { "A knot of a countdown can be opened" in titles() }; assertTrue(all(), "private" !in all() && "Host" !in all())
         rule.work { e.chats.change(b.id) { it.copy(locked = false) }; e.save { it.copy(preview = Preview.NAME) } }; notes.cancelAll(); theirs(5, 900, words("Named") to false, title = "Not shown"); rule.holds("only where", 30) { "A knot can be opened" in titles() }; assertTrue(all(), "Not shown" !in all() && "Host" in all())
     }
@@ -131,7 +132,8 @@ class ThreadAppTest {
     @Test fun wordsAndDays() {
         val h = Engine.HOUR; assertEquals("less than a minute", leftWords(20_000)); assertEquals("12 min", leftWords(12 * 60_000)); assertEquals("4 h 12 min", leftWords(4 * h + 12 * 60_000)); assertEquals("1 day", leftWords(24 * h)); assertEquals("3 days 4 h", leftWords(76 * h))
         val z = ZoneId.of("Asia/Kolkata"); val d = LocalDate.of(2027, 5, 1); assertEquals(d, firstDay(480, d.atTime(7, 0).atZone(z))); assertEquals("ten minutes are not enough", d.plusDays(1), firstDay(480, d.atTime(7, 55).atZone(z))); assertEquals(d.plusDays(1), firstDay(480, d.atTime(20, 0).atZone(z)))
-        fun at(x: LocalDateTime) = x.atZone(z).toInstant().toEpochMilli(); val k = ThreadBook("i", "c", "a", "t", 0, listOf(at(d.atTime(20, 0)), at(d.plusDays(1).atTime(20, 0))), true, made = 1, at = 1, knots = mapOf(0 to Knot("p", "a", 1, 1), 1 to Knot("q", "a", 1, 1)))
+        fun at(x: LocalDateTime) = x.atZone(z).toInstant().toEpochMilli()
+        val k = ThreadBook("i", "c", "a", "t", 0, listOf(at(d.atTime(20, 0)), at(d.plusDays(1).atTime(20, 0))), true, made = 1, at = 1, knots = mapOf(0 to Knot("p", "a", 1, 1), 1 to Knot("q", "a", 1, 1)))
         assertTrue("on the day it glows", today(k, at(d.atTime(6, 0)), "b", z)); assertFalse("not the evening before", today(k, at(d.minusDays(1).atTime(23, 0)), "b", z)); assertFalse(today(k.copy(draft = true), at(d.atTime(6, 0)), "b", z)); assertEquals("The next knot opens in 2 h", threadState(k, at(d.atTime(18, 0)), "b")); assertEquals(Threads.LOOKS, LOOKS.size)
     }
 }

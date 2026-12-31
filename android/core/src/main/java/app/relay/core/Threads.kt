@@ -320,7 +320,8 @@ class Threads internal constructor(private val e: Engine) {
             is ThreadState -> {
                 if (!ID.matches(b.thread) || kv(GONE + b.thread) != null) return
                 val old = book(chat, b.thread)
-                if (old != null) { if (old.maker == from && !old.draft && b.at > old.at && b.stopped > 0 && old.stopped == 0L) { prune(old.copy(stopped = b.stopped.coerceIn(1, now), at = b.at)); planned() }; return }
+                if (old != null) { if (old.maker == from && !old.draft && b.at > old.at && b.stopped > 0 && old.stopped == 0L) { prune(old.copy(stopped = b.stopped.coerceIn(1, now), at = b.at)); if (message(b.thread) == null) book(chat, b.thread)?.takeIf { it.knots.isEmpty() }?.let { wipe(it) } // it was taken back before its message came
+                    planned() }; return }
                 if (!fits(b.times) || b.title.isBlank() || b.made !in now - 70 * Engine.DAY..now + Engine.DAY || b.times.first() < b.made - Engine.DAY || b.times.last() > b.made + (DAYS + 3) * Engine.DAY) return
                 if (c != null && !mine && with(e.chats) { silenced(c, from, ts) } || books().count { it.chat == chat && it.maker == from && it.runs(now, me) } >= 2 * MOST) return
                 keep(ThreadBook(b.thread, chat, from, b.title.trim().take(WorldCard.TITLE), b.look.coerceIn(0, LOOKS - 1), b.times, b.sealed, b.fill && c != null, b.open && c != null, b.made, b.at, b.stopped.coerceIn(0, now), told = if (mine && c?.kind == ChatKind.GROUP) members(chat) else emptyList()))

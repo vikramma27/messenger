@@ -862,6 +862,7 @@ class Chats internal constructor(private val e: Engine) {
     internal fun Tx.publish(c: Chat, picture: FileRow? = null, also: List<String> = emptyList(), checked: Boolean = false) {
         val me = e.need()
         check(checked || member(c.id, me.id)?.admin == true) { "admin_only" }
+        after { e.upkeep() } // who is new gets the countdowns that run here
         val now = chat(c.id) ?: c // counters may have moved since [c] was read
         val past = known(c.id)
         val next = now.copy(title = c.title, about = c.about, avatar = c.avatar, timer = c.timer, until = c.until, everyone = c.everyone,

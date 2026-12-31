@@ -115,7 +115,7 @@ class ThreadsTest {
     }
     @Test fun whoDeletesItForThemselvesEndsItForTheOther() = runBlocking {
         val (a, b) = pair(); val g = a.plan(b.id, 600, 600, 2); a.e.threads.fill(b.id, g, 0, words("Never")); a.e.threads.start(b.id, g); until("it came") { b.book(a.id, g)?.knots?.size == 1 }
-        a.e.chats.delete(listOf(a.e.dao.message(g)!!), false); assertNull(a.book(b.id, g)); until("it ends there") { b.book(a.id, g)?.let { it.stopped > 0 && it.knots.isEmpty() } == true }
+        a.e.chats.delete(listOf(a.e.dao.message(g)!!), false); until("gone here") { a.book(b.id, g) == null }; until("it ends there") { b.book(a.id, g)?.let { it.stopped > 0 && it.knots.isEmpty() } == true }
         val h = a.plan(b.id, 600, 600, 2); a.e.threads.fill(b.id, h, 0, words("Never")); a.e.threads.start(b.id, h); until("it came") { b.book(a.id, h)?.knots?.size == 1 }; b.e.chats.clear(a.id, true); assertNull("gone with its chat", b.book(a.id, h)); assertTrue(b.e.tx { kvStarting(Threads.KNOT) }.isEmpty())
     }
     @Test fun aBlockedMakerHoldsNothingUp() = runBlocking {
@@ -130,7 +130,7 @@ class ThreadsTest {
         b.raw(a.id, ThreadPart(g, 0, t, t, "not sealed at all", key, lock = true), part); b.raw(a.id, ThreadPart(g, 9, t, t, "x")); b.raw(a.id, ThreadPart(g, -1, t, t, "x")); b.raw(a.id, ThreadPart(g, 1, t, t, "x".repeat(70_000))); b.raw(a.id, ThreadPart(g, 1, t, t, "x", file = FileRef(0, "", -4, "../", "", "h")))
         b.raw(a.id, ThreadKey(g, listOf(KnotKey(7, "x", "y")))); b.raw(a.id, ThreadAnswer(g, 1, "x", "y", at = t)); b.raw(a.id, ThreadMark(g, 3, "x", t)); b.raw(a.id, ThreadAsk(g, true, listOf(-1, 99))); b.mark(a.id, a, b.id)
         val x = a.book(b.id, g)!!; assertEquals(setOf(0), x.knots.keys); assertTrue(x.look in 0 until Threads.LOOKS); assertFalse(x.fill); until("its day") { a.state(b.id, g, 0) == KnotIs.READY }; a.e.threads.open(b.id, g, 0); assertNull("it holds nothing", a.inside(b.id, g, 0)); assertFalse("and nothing back", a.book(b.id, g)!!.knots.getValue(0).lock)
-        val card = WorldCard(WorldCard.THREAD, "Not its own", newId()); b.e.tx { with(b.e.chats) { say(chat(a.id)!!, Text("words", world = card), shows = true) } }; until("it came") { a.text(b.id).any { it.body == "words" } }; assertNull(a.text(b.id).last().thread())
+        val card = WorldCard(WorldCard.THREAD, "Not its own", newId()); b.e.tx { with(b.e.chats) { say(chat(a.id)!!, Text("words", world = card), shows = true) } }; until("it came") { a.text(b.id).any { "Not its own" in it.body } }; assertNull(a.text(b.id).last().thread())
     }
     @Test fun aLostKnotIsAskedFor() = runBlocking {
         val (a, b) = pair(); val g = a.plan(b.id, 600, 600, 2); a.e.threads.fill(b.id, g, 1, words("Again")); a.e.threads.start(b.id, g); until("it came") { b.book(a.id, g)?.knots?.size == 1 && b.e.dao.message(g) != null }
