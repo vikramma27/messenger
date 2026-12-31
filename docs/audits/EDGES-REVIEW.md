@@ -279,4 +279,9 @@ Found on a virtual phone: before the open app the line was gone for more than ha
 | No word comes from the phone that was to ring | said once, a quarter of an hour after the time or the last word; never for what is long over | `WakesTest.noWordIsAlsoAnAnswer` |
 | That call comes to a phone that is silent | it rings like an alarm for half an hour after the missed wake-up, only from this person and only if that was agreed to | `OutsideEdgesTest.aCallIsHeardWhenItsToneIsGoneAndSilentWhereSilenceIsWanted`, `WakeAppTest.theCallIsNamedBeforeTheYes` |
 | Words for the morning are wished for and no model is on the phone | the app's own sentences, with what was typed; they only fill the field | `WakeAppTest.wordsAreWrittenForMe` |
+| The phone is turned while a voice for a wake-up is recorded, or after | the recording ends there, is kept, and goes with the wake-up; before, it was lost | `WakeAppTest.aRecordedVoiceStaysWhenThePhoneIsTurned` |
+| The phone is turned over a wake-up that is being made | time, days, kind, words and switches stay, and so does an open clock | `WakeAppTest.nothingChosenIsLostWhenThePhoneIsTurned` |
+| The phone is turned while a wake-up is changed, or over the question whether to take it back | the changes stay, the question still stands | `WakeAppTest.aChangeStaysWhenThePhoneIsTurned` |
+| A call comes, the app is left or locked, another kind is chosen, or the page is left while it records | the microphone is free at once; what was said waits until the page is left | `WakeAppTest.theMicrophoneIsGivenBack` |
+| A wake-up with a voice is refused, as there are too many | the recording is still there, and asking again does not send it to the chat twice | `WakeAppTest.aVoiceThatCouldNotBeAskedWithIsNotLost` |
 | The recogniser writes a word wrongly | the known mistakes are understood, everything else is asked again and never guessed | `WakeWordsTest.asTheRecogniserWritesIt`, `WakeWordsTest.whatIsNotSureIsNotGuessed` |

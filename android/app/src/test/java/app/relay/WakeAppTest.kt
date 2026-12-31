@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.media.MediaDataSource
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ActivityScenario
@@ -257,8 +258,8 @@ class WakeAppTest {
     /** Time, day, days, kind, words and both switches; also a clock that stands open. */
     @Test fun nothingChosenIsLostWhenThePhoneIsTurned() {
         go(Page.Wake(b.id)); rule.tap("Your voice"); rule.tap("Only your voice"); rule.tap("Your words"); rule.write("Your words", "The bus at"); rule.tap("Call if nobody answers"); rule.tap("Some days"); rule.tap("Sun"); rule.tap("Time"); rule.cord("Hour", 8); turn(); rule.tap("Choose"); rule.see("8:00 AM"); turn()
-        rule.see("8:00 AM"); rule.see("The bus at"); rule.tap("Ask Host"); waitFor("asked") { e.dao.wakesOf(b.id).size == 1 }; val x = e.dao.wakesOf(b.id).single()
-        assertEquals(480, x.minute); assertEquals(Repeat.WEEKDAYS, x.repeat); assertEquals("Monday to Friday, and Sunday", 0x5f, x.days); assertEquals(WakeKind.WORDS, x.kind); assertEquals("The bus at", x.text); rule.work { e.wakes.more(x.id) }.let { assertTrue(it.call); assertTrue(it.alone) }
+        rule.see("8:00 AM"); rule.see("The bus at"); rule.tap("Your voice"); assertTrue("the switch stays on", rule.onAllNodes(hasText("Only your voice", substring = true) and isOn()).fetchSemanticsNodes(false).isNotEmpty()); rule.tap("Your words"); rule.tap("Ask Host"); waitFor("asked") { e.dao.wakesOf(b.id).size == 1 }; val x = e.dao.wakesOf(b.id).single()
+        assertEquals(480, x.minute); assertEquals(Repeat.WEEKDAYS, x.repeat); assertEquals("Monday to Friday, and Sunday", 0x5f, x.days); assertEquals(WakeKind.WORDS, x.kind); assertEquals("The bus at", x.text); rule.work { e.wakes.more(x.id) }.let { assertTrue(it.call) }
     }
     /** One that was asked for already is changed, and the phone is turned: what was there does not come back over it. */
     @Test fun aChangeStaysWhenThePhoneIsTurned() {

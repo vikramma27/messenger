@@ -43,7 +43,7 @@ What is in a knot travels ahead, sealed once more with a key of its own. Where t
 | A recorded voice cannot be tied in, as its day came meanwhile | it says why, and the recording is still there | `ThreadAppTest.aVoiceThatCannotBeTiedInIsNotLost` |
 | The phone is turned in the form or over half-written words | everything written and chosen is there | `ThreadAppTest.nothingWrittenIsLostWhenThePhoneIsTurned` |
 | The phone is turned with a chosen picture | it is still chosen | `ThreadAppTest.aChosenPictureStaysWhenThePhoneIsTurned` |
-| The phone is turned while it records, or after | the recording ends there and is kept | `ThreadAppTest.aRecordedVoiceStaysWhenThePhoneIsTurned` |
+| The phone is turned while it records, or after; the lock of the app comes and goes | the recording ends there and is kept | `ThreadAppTest.aRecordedVoiceStaysWhenThePhoneIsTurned` |
 | The phone is turned with a knot half drawn, or an answer half written | the knot stays shut and can be drawn again; the answer is there | `ThreadAppTest.aKnotHalfDrawnStaysShutWhenThePhoneIsTurned` |
 | A changed app sends nonsense: days without order or without end, knots that do not exist, seals that do not open, the name of another countdown | left out; a knot that cannot be read says so and holds nothing back | `ThreadsTest.nonsenseOfAChangedAppChangesNothing` |
 | Something was lost on its way | the page asks the phone it came from, at most every ten minutes | `ThreadsTest.aLostKnotIsAskedFor` |

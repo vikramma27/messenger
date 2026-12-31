@@ -2,6 +2,7 @@ package app.relay.ui
 
 import android.Manifest
 import android.content.Context
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -30,6 +31,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +41,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
 import app.relay.ai.Tongues
@@ -150,8 +154,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asking(chat: String, 
     var start by rememberSaveable(w?.id) { mutableLongStateOf(w?.start ?: next(6 * 60)) }
     var kind by rememberSaveable(w?.id) { mutableIntStateOf(w?.kind ?: WakeKind.CALL) }
     var text by rememberSaveable(w?.id) { mutableStateOf(w?.text.orEmpty()) }
-    val voice = remember { VoiceTake(c) }; DisposableEffect(Unit) { onDispose { voice.drop() } }
-    var asks by rememberSaveable { mutableStateOf("") }; var stop by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
+    val voice = rememberVoiceTake(); var sent by rememberSaveable { mutableStateOf(listOf("", "")) } // a recording that is in the chat already, and its message: asking again does not send it twice
+    var asks by rememberSaveable { mutableStateOf("") }; var stop by rememberSaveable { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
     val gone = w?.gone == true
     var call by rememberSaveable(w?.id) { mutableStateOf(false) }; var alone by rememberSaveable(w?.id) { mutableStateOf(false) }; var known by rememberSaveable(w?.id) { mutableStateOf(w == null) }
     LaunchedEffect(w?.id) { if (!known && w != null) a.engine.wakes.more(w.id).let { call = it.call; alone = it.alone; known = true } }
@@ -193,7 +197,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asking(chat: String, 
             busy = true
             a.run({ nav.back(); a.say(if (w != null) "Changed" else if (own) "The alarm is set" else "$name is asked now") }) {
                 try {
-                    val said = if (kind == WakeKind.VOICE) voice.take()?.let { (f, ms, wave) -> chats.send(chat, "", listOf(withContext(Dispatchers.IO) { Attach.voice(engine, f, ms, wave) }), memory = Memory(newId(), "wake")) } ?: w?.voice.orEmpty() else ""
+                    val said = if (kind == WakeKind.VOICE) voice.done?.let { (f, ms, wave) -> sent[1].takeIf { sent[0] == f.path } ?: chats.send(chat, "", listOf(withContext(Dispatchers.IO) { Attach.voice(engine, f.copyTo(File.createTempFile("voice", ".ogg", c.cacheDir), true), ms, wave) }), memory = Memory(newId(), "wake")).also { sent = listOf(f.path, it) } } ?: w?.voice.orEmpty() else ""
                     engine.wakes.ask(chat, minute, repeat, days, start, kind, text, said, w?.id, call, alone)
                     Timers.plan(c, engine)
                 } catch (x: Throwable) { busy = false; throw x }
@@ -305,10 +309,23 @@ internal class VoiceTake(private val c: Context) {
     fun look() { mic?.let { it.level(); millis = it.millis; if (millis >= 60_000) stop() } }
     fun stop() { val m = mic ?: return; mic = null; on = false; done = m.finish(); millis = done?.second ?: 0 }
     fun drop() { mic?.cancel(); mic = null; on = false; done?.first?.delete(); done = null; millis = 0 }
-    fun take(): Triple<File, Long, String>? = done.also { done = null }
     /** What was recorded, for the page that is made anew when the phone is turned; it ends there, and the microphone is free. */
     fun kept(): List<String> { stop(); return done?.let { (f, ms, wave) -> listOf(f.path, "$ms", wave) }.orEmpty() }
     fun back(x: List<String>) { if (x.size == 3) File(x[0]).takeIf { it.exists() }?.let { done = Triple(it, x[1].toLongOrNull() ?: 0, x[2]); millis = done!!.second } }
+}
+
+/**
+ * A recording that lasts as long as its page or sheet does, also when the phone is turned, the page is made anew, or the lock of the app covers it: a
+ * running one ends then, and what was said is there. It ends as well when the app is left or a call comes. With the page it goes, and the microphone is free.
+ */
+@Composable
+internal fun rememberVoiceTake(): VoiceTake {
+    val g = LocalActs.current.graph; val c = LocalContext.current; val page = LocalActivity.current
+    val v = rememberSaveable(saver = listSaver<VoiceTake, String>({ it.kept() }) { x -> VoiceTake(c).also { it.back(x) } }) { VoiceTake(c) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { v.stop() }
+    val busy by g.calls.busy.collectAsStateWithLifecycle(); LaunchedEffect(busy) { if (busy) v.stop() }
+    DisposableEffect(v) { onDispose { if (page != null && !page.isFinishing && (page.isChangingConfigurations || page.isDestroyed || g.lock.shown.value)) v.stop() else v.drop() } }
+    return v
 }
 
 @Composable
