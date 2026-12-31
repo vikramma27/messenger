@@ -117,7 +117,7 @@ class ShapesAppTest {
         rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, Intent().setData(u)) }; rule.waitForIdle()
     }
     @Test fun aSoundOfThePhoneIsChosenAndSomethingElseRefused() {
-        go(Page.Shapes()); rule.tap("A sound of this phone"); give("Garden.pdf", "application/pdf"); rule.see("This is no music or sound file."); rule.tap("A sound of this phone"); give("River.mp3", "audio/mpeg"); rule.see("River"); rule.see("Pause"); rule.tap("Back"); rule.see("What do you want to see?")
+        go(Page.Shapes()); rule.tap("A sound of this phone"); give("Garden.pdf", "application/pdf"); rule.see("This is no music or sound file."); rule.tap("A sound of this phone"); give("River.mp3", "audio/mpeg"); rule.see("River"); rule.see("Pause"); rule.tap("Back"); rule.see("WHAT DO YOU WANT TO SEE?")
     }
     @Test fun aSoundThatCannotBeReadIsSaid() { opened(); rule.runOnUiThread { FakeSound.all.last().fail() }; rule.see("This phone cannot read this sound"); assertTrue(FakeSound.all.last().released); assertFalse("no button without a use", "(Play)" in rule.words()); rule.shot("shapes-9-broken"); opened(); rule.runOnUiThread { broken!!() }; rule.see("This phone cannot read this sound") }
 
