@@ -118,7 +118,7 @@ class GravityTest {
     }
     @Test fun aSkyGoesToAContactAndComesBack() {
         go(Page.Gravity()); rule.see("8 planets"); rule.tap("Skies and tasks"); find("Two suns"); rule.see("2 stars"); rule.tap("More"); rule.tap("Send this sky"); rule.tap("Host"); rule.tap("Done")
-        rule.work { until("it came") { b.text(app.phone.id).isNotEmpty() } }; val m = rule.work { b.text(app.phone.id).single() }; assertEquals(WorldCard.GRAVITY, m.world()!!.kind); assertEquals("Two suns", m.world()!!.title); assertTrue(m.text, "2 stars and 2 planets" in m.text && "newest version" in m.text); assertEquals(4, SkyText.read(m.world()!!.seed)!!.n)
+        rule.work { until("it came") { b.text(app.phone.id).isNotEmpty() } }; val m = rule.work { b.text(app.phone.id).single() }; assertEquals(WorldCard.GRAVITY, m.world()!!.kind); assertEquals("Two suns", m.world()!!.title); assertTrue(m.body, "2 stars and 2 planets" in m.body && "newest version" in m.body); assertEquals(4, SkyText.read(m.world()!!.seed)!!.n)
         rule.work { b.e.chats.send(app.phone.id, "A sky", world = WorldCard(WorldCard.GRAVITY, "From Host", two)) }; go(Page.Talk(b.id)); rule.see("From Host"); rule.see("A sky. Tap to go on with it"); Thread.sleep(1500); rule.waitForIdle(); rule.shot("gravity-10-chat"); rule.tap("From Host"); rule.see("A sky you were sent"); rule.see("2 stars and 2 planets")
     }
     @Test fun aSkyThatIsNone() {

@@ -42,7 +42,7 @@ class SkiesTest {
     }
     @Test fun aSkyGoesToAnotherPhone() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b); val card = WorldCard(WorldCard.GRAVITY, "Two suns", two)
-        a.e.chats.send(b.id, "Two suns: 2 stars and 2 planets.", world = card); until("it came") { b.text(a.id).isNotEmpty() }; val m = b.text(a.id).single(); assertEquals(card, m.world()); assertTrue("an older app reads words", "Two suns" in m.text); assertNotNull(SkyText.read(m.world()!!.seed))
+        a.e.chats.send(b.id, "Two suns: 2 stars and 2 planets.", world = card); until("it came") { b.text(a.id).isNotEmpty() }; val m = b.text(a.id).single(); assertEquals(card, m.world()); assertTrue("an older app reads words", "Two suns" in m.body); assertNotNull(SkyText.read(m.world()!!.seed))
         val full = Sky(); for (i in 0 until 60) full.add(1, 1e4, i * 50.0, i * 7.0, 1.0, 1.0, i); for (i in 0 until 240) full.grain(i * 1.0, 2.0, 3.0, 4.0, i)
         a.e.chats.send(b.id, "A full one", world = WorldCard(WorldCard.GRAVITY, "Full", SkyText.write(full))); until("the fullest, too") { b.text(a.id).size == 2 }; assertEquals(60, SkyText.read(b.text(a.id).last().world()!!.seed)!!.n)
     }
