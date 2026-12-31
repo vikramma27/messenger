@@ -297,6 +297,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.NewGroup> { NewGroupPage(it.add, it.temporary) }
             entry<Page.EditGroup> { EditGroupPage(it.chat) }
             entry<Page.Invite> { InvitePage() }
+            entry<Page.InviteNumber> { InviteNumberPage() }
             entry<Page.Scan> { ScanPage(it.what) }
             entry<Page.Asked> { AskedPage() }
             entry<Page.Starred> { StarredPage() }

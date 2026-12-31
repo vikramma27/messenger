@@ -118,3 +118,12 @@ ui/Info.kt:111). Not every screen that shows "online" was checked for the presen
 | The phone dies or loses its line while the app is open | nobody says goodbye | right | "online" runs out by itself, and the service takes the moment the line broke; `TalkTest.goneMeansGone`, seen.test.ts |
 | "Online and last seen" is off | nothing may be known | right | nothing is sent and nothing kept, on none of the phones; `SeenTest.whoHidesItLeavesNoTimeBehind`, seen.test.ts |
 | Times of before the update | they came from the phones, not from the people | wrong | forgotten once; the right one comes with the next connection; `SeenTest.timesFromBeforeAreForgottenOnce` |
+
+## An invitation straight to a phone number
+
+| Case | What holds | Closed by |
+|---|---|---|
+| A number is chosen or typed in | the app for text messages opens with the number and the invitation written; the person taps Send there; the link connects both | `InviteNumberTest.theInvitationGoesToTheNumberAndConnects` |
+| Several people are invited one after the other | each gets a code of their own, good for one person | `InviteNumberTest.eachPersonGetsACodeOfTheirOwn` |
+| Too short, too long, letters, service codes, Tamil digits | only what can be dialled is taken; digits of other scripts count | `InviteNumberTest.onlyWhatCanBeDialledIsTaken` |
+| Where it is found | in New chat, and back leads there | `InviteNumberTest.itIsFoundFromTheListOfPeople` |

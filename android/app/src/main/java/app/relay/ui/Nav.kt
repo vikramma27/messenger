@@ -37,6 +37,8 @@ sealed interface Page : NavKey {
     @Serializable data class NewGroup(val add: String? = null, val temporary: Boolean = false) : Page
     @Serializable data class EditGroup(val chat: String) : Page
     @Serializable data class Invite(val group: Boolean = false) : Page
+    /** An invitation straight to one phone number, from the address book or typed in. */
+    @Serializable data object InviteNumber : Page
     @Serializable data class Scan(val what: Int) : Page
     @Serializable data object Asked : Page
     @Serializable data object Starred : Page

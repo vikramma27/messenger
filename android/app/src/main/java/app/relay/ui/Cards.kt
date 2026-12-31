@@ -93,7 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 // ---- somebody to write or call
 
 /** Where the app may not read the address book, Android gives it one row, the one the person taps, and nothing else. */
-private suspend fun picked(c: Context, u: Uri): PersonCard? = withContext(Dispatchers.IO) {
+internal suspend fun picked(c: Context, u: Uri): PersonCard? = withContext(Dispatchers.IO) {
     runCatching {
         c.contentResolver.query(u, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use {
             if (it.moveToFirst()) PersonCard(it.getString(0).orEmpty().take(80), listOfNotNull(it.getString(1)?.take(40))) else null

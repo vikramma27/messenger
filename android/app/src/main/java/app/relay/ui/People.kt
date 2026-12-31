@@ -86,6 +86,7 @@ fun NewChatPage() {
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (text.isBlank()) {
                 item { Item("Invite somebody", "Show a code or send a link", R.drawable.ic_qr_code) { nav.go(Page.Invite()) } }
+                item { Item("Invite by phone number", "From your address book, or type a number", R.drawable.ic_contact) { nav.go(Page.InviteNumber) } }
                 item { Item("Scan a code", null, R.drawable.ic_qr_code_scanner) { nav.go(Page.Scan(Scan.INVITE)) } }
                 item { Item("New group", null, R.drawable.ic_group_add) { nav.go(Page.NewGroup()) } }
                 item { Item("Temporary group", "Ends and erases itself at a time you choose", R.drawable.ic_hourglass_empty) { nav.go(Page.NewGroup(temporary = true)) } }
