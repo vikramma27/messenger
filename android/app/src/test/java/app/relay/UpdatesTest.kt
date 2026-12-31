@@ -110,6 +110,18 @@ class UpdatesTest {
         assertEquals(0, handed); assertTrue("Version 9.1.0 is there" in titles())
         g.visible.value = true; go(); rule.tap("Install"); rule.see("Allow it once"); rule.shot("update-4-allow")
     }
+    /** Told of a version while it could not be installed yet, the person allows it: from then on it goes by itself. It never did (seen on Android 15 and 16 with the published 1.9.0). */
+    @Test fun whatWasOnlyToldIsInstalledOnceItIsAllowed() = runBlocking {
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(false); rule.work { e.save { it.copy(updateCheck = true, updateMobile = true) } }; g.visible.value = false; u.look(); u.byItself(e)
+        assertTrue("Version 9.1.0 is there" in titles()); assertEquals(0, handed)
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true); u.look(); u.byItself(e); assertEquals("allowed now", 1, handed)
+        answer(PackageInstaller.STATUS_PENDING_USER_ACTION); u.look(); u.byItself(e); assertEquals("and Android's question comes once", 1, handed)
+    }
+    /** Told of it over mobile data, where it is not fetched: over Wi-Fi it is, and then it is installed. */
+    @Test fun whatWasToldOverMobileDataIsInstalledOverWifi() = runBlocking {
+        rule.work { e.save { it.copy(updateCheck = true, updateLoad = false) } }; g.visible.value = false; u.look(); u.byItself(e); assertTrue("Version 9.1.0 is there" in titles()); assertEquals(0, fetched)
+        rule.work { e.save { it.copy(updateLoad = true, updateMobile = true) } }; u.look(); u.byItself(e); assertEquals(1, fetched); assertEquals(1, handed)
+    }
     @Test fun theNewVersionCleansUpAndTheCardCanBePutAway() {
         rule.work { u.look() }; rule.runOnUiThread { rule.activity.nav!!.home() }; rule.see("Version 9.1.0 is there"); rule.shot("update-5-card"); rule.work { e.save { it.copy(updateSeen = next.code) } }; rule.gone("Version 9.1.0 is there")
         rule.work { u.load() }; assertTrue(dir.listFiles().orEmpty().isNotEmpty()); u.renewed(); assertTrue(dir.listFiles().orEmpty().isEmpty()); assertEquals(State.Newest, u.state.value); assertFalse("Version 9.1.0 is there" in titles())
