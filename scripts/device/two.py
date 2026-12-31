@@ -66,7 +66,9 @@ def connect():
     f = [n for n in nodes() if 'EditText' in (n[4] or '')][0][3]; sh(f'input tap {(f[0]+f[2])//2} {(f[1]+f[3])//2}'); time.sleep(1); sh('input keyevent 279'); time.sleep(1.5)
     link = next(n[1] for n in nodes() if 'EditText' in (n[4] or '') and '://' in n[1]); print('invitation read,', len(link), 'signs'); e2e.home(A)
     on(2); e2e.home(A); emu.open_link(A, e2e.SCHEME + '://join?' + link.split('#', 1)[1])
-    see('wants to connect', 40); shot('b-connect'); tap('Connect', exact=True); see('You are connected', 60)
+    see('wants to connect', 40); shot('b-connect'); tap('Connect', exact=True)
+    if int(sh('getprop ro.build.version.sdk')) < 27: time.sleep(12) # Android 8.0 ends an app whose window closes while a look at the screen begins (ViewRootImpl, mended in 8.1)
+    see('You are connected', 60)
     on(1); e2e.home(A); see('Contact', 40, True)
 def call():
     """A video call: rings on the second phone, is taken there, both see each other."""
