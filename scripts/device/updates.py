@@ -16,8 +16,8 @@ def kept():
     text = f'After {version()}'; e2e.say(B, 'Local User', text); home(A); tap('Contact', exact=True); see(text, 60)
 
 def byhand():
-    was = version(); before = older.allowed(A); page(); shot('updates-1-page'); tapif('Look now', exact=True); see('is there', 60); time.sleep(1); shot('updates-2-found'); print('found:', [w for w in words() if 'ersion' in w])
-    if not find('is ready'): tap('Get it'); see('is ready', 240)
+    was = version(); before = older.allowed(A); page(); shot('updates-1-page'); tapif('Look now', exact=True); until('it is found, or already brought', lambda: find('is there') or find('is ready'), 90); time.sleep(1); shot('updates-2-found'); print('found:', [w for w in words() if 'ersion' in w])
+    if not find('is ready'): tapif('Get it'); see('is ready', 240)
     shot('updates-3-ready'); tap('Install', exact=True); time.sleep(1.5)
     if find('Allow it once'): # Android's own switch, on its own page
         shot('updates-4-allow'); tap('Open the page', exact=True); time.sleep(3); shot('updates-5-switch'); print('the page of Android:', words()[:8])
@@ -34,7 +34,7 @@ def byhand():
 
 def byitself():
     """Nobody touches the app: from Android 12 on it is simply there. Before that Android wants to be asked, and one notification stands there."""
-    was = version(); page(); tapif('Look now', exact=True); see('is there', 60)
+    was = version(); page(); tapif('Look now', exact=True); until('it is found, or already brought', lambda: find('is there') or find('is ready'), 90)
     for n in ('Also over mobile data',): # the network of the emulator may count as a dear one
         e2e.down(n); on = checked(n)
         if not on[0]: sh(f"input tap {on[2][0]} {on[2][1]}"); time.sleep(1)
