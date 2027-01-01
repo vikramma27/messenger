@@ -60,7 +60,7 @@ def tab():
     """The Play page of both, and what a new table offers."""
     play(A); shot('g-play'); print(words())
 def alone():
-    play(A); tap('Hushword'); time.sleep(1); shot('g-word-new'); rules(); down('Play alone'); tap('Play alone'); down('do not see your hints'); shot('g-word-table'); start_game(); see('Send the guess'); shot('g-word-start')
+    play(A); down('Hushword', exact=True); tap('Hushword', exact=True); time.sleep(1); shot('g-word-new'); rules(); down('Play alone'); tap('Play alone'); down('do not see your hints'); shot('g-word-table'); start_game(); see('Send the guess'); shot('g-word-start')
     word('zzzzz'); print('refused:', [w for w in words() if 'list' in w]); shot('g-word-refused')
     k = keys()
     for _ in range(5): at(k['Delete the last letter']); time.sleep(.1)
@@ -97,7 +97,7 @@ def loose():
                 touch([place(gone)] * len(have), how); time.sleep(.8); rest = read(); away += len(have); left += len(rest)
                 if rest: touch([place(gone)] * (len(rest) + 3), 'rested'); time.sleep(.8)
             print(f'LOST {where}, {how}: {sum(len(b[2]) for b in bad)} of {keys_} letters, {left} of {away} deletions: {bad}', flush=True)
-    play(A); tap('Hushword'); time.sleep(1); rules(); down('Play alone'); tap('Play alone'); start_game(); see('Send the guess'); time.sleep(4); k = keys()
+    play(A); down('Hushword', exact=True); tap('Hushword', exact=True); time.sleep(1); rules(); down('Play alone'); tap('Play alone'); start_game(); see('Send the guess'); time.sleep(4); k = keys()
     def mid(b): return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
     def row():
         d = next(n[2] for n in nodes() if 'typing: ' in (n[2] or '')).split('typing: ')[1].split('.')[0]; return '' if d == 'nothing yet' else d.replace(' ', '').lower()
@@ -131,7 +131,7 @@ def early():
         for c in w.upper(): at(k[c]); time.sleep(.15)
     end = time.time() + 420; n = 0
     while time.time() < end:
-        play(A); tap('Hushword'); time.sleep(1); rules(); down('Play alone'); tap('Play alone'); start_game(); see('Send the guess'); t = now(); k = keys(); press(k, 'zzzzz'); time.sleep(.8); have = check('right after the opening', 'zzzzz', t)
+        play(A); down('Hushword', exact=True); tap('Hushword', exact=True); time.sleep(1); rules(); down('Play alone'); tap('Play alone'); start_game(); see('Send the guess'); t = now(); k = keys(); press(k, 'zzzzz'); time.sleep(.8); have = check('right after the opening', 'zzzzz', t)
         if len(have) < 5: empty(); k = keys(); press(k, 'zzzzz'); time.sleep(.8)
         t = now(); at(k['Send the guess']); time.sleep(2.2)
         for _ in range(5):
@@ -266,7 +266,7 @@ def bring(p, name):
     see(name, 1, True)
 def table(kind, seconds):
     """A opens a table with a timer for B; both sit and see it."""
-    play(A); tap(kind, exact=True); time.sleep(1); tap('Contact', exact=True); time.sleep(2); bring(A, 'No timer'); at(find('No timer', exact=True)[3]); time.sleep(1.2)
+    play(A); down(kind, exact=True); tap(kind, exact=True); time.sleep(1); tap('Contact', exact=True); time.sleep(2); bring(A, 'No timer'); at(find('No timer', exact=True)[3]); time.sleep(1.2)
     bring(A, f'{seconds} s'); tap(f'{seconds} s', exact=True); time.sleep(1.2); shot(f'live-{kind}-timer'); print('A:', [w for w in words() if 'seconds' in w])
     home(B); tap('Local User', exact=True); time.sleep(1.5); tap('Join', exact=True); time.sleep(2); bring(B, f'{seconds} seconds a turn'); shot(f'live-{kind}-both'); front(A) # side by side both are at the table: nothing to wait for
     for _ in range(4):

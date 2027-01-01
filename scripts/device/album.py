@@ -686,26 +686,26 @@ def devices():
 
 
 def _start(kind, way):
-    games.play(A); press(kind, exact=False); time.sleep(1.5); tap(way) if way else None; time.sleep(1.5)
+    games.play(A); games.down(kind, exact=True); press(kind, exact=False); time.sleep(1.5); tap(way) if way else None; time.sleep(1.5)
 
 
 def invite(kind):
     """games.invite, but the game is scrolled to first: with tables waiting it lies below the edge."""
-    games.play(A); press(kind, exact=False); time.sleep(1); tap('Contact', exact=True); time.sleep(2)
+    games.play(A); games.down(kind, exact=True); press(kind, exact=False); time.sleep(1); tap('Contact', exact=True); time.sleep(2)
     home(B); tap('Local User', exact=True); time.sleep(2); tap('Join', exact=True); time.sleep(2); front(A); games.start_game(); time.sleep(2)
 
 
 def games_():
     def alone():
-        games.play(A); take('games-play-page', 'Start'); tap('Hushword'); time.sleep(1.5); take('games-new-table', 'Letters'); games.rules(); down('Play alone'); tap('Play alone'); time.sleep(2); games.start_game(); see('Send the guess')
+        games.play(A); take('games-play-page', 'Start'); games.down('Hushword', exact=True); tap('Hushword'); time.sleep(1.5); take('games-new-table', 'Letters'); games.rules(); down('Play alone'); tap('Play alone'); time.sleep(2); games.start_game(); see('Send the guess')
         games.word('stone'); games.hints(True); games.word('crate'); take('games-hushword', 'still fit')
         tap('More', exact=True); press('Rules'); time.sleep(1.5); take('games-rules', 'How to play')
     do('games-play-page games-new-table games-hushword games-rules', alone)
 
     def two():
-        games.play(A); tap('Hushword'); time.sleep(1.5)
+        games.play(A); games.down('Hushword', exact=True); tap('Hushword'); time.sleep(1.5)
         if find('Stop looking for the words'): # the game alone still runs, and the touch opened it
-            tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); time.sleep(3); games.play(A); tap('Hushword'); time.sleep(1.5)
+            tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); time.sleep(3); games.play(A); games.down('Hushword', exact=True); tap('Hushword'); time.sleep(1.5)
         games.rules(); down('Contact', exact=True); tap('Contact', exact=True); time.sleep(2.5); take('games-lobby', 'Waiting')
         home(B); tap('Local User', exact=True); time.sleep(2.5); take('games-invitation', 'Join'); tap('Join', exact=True); time.sleep(3); front(A); games.start_game(); time.sleep(2)
         games.word('stone'); front(B); see('Send the guess'); games.word('light'); take('games-hushword-two', 'Send the guess')

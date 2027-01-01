@@ -4,7 +4,7 @@ import re, time
 import emu
 from emu import sh, see, tap, tapif, shot, words, nodes
 from e2e import A, B, home, front, down, press, answer, callpage
-from games import play as page, start_game, invite, hints
+from games import play as page, start_game, invite, hints, now_start
 import e2e
 
 MINE = ('Your turn', 'Go on.', 'Now find the other one', 'Turn another one', 'Touch a cloth to unfold it')
@@ -159,7 +159,7 @@ def call():
     if e2e.OWN: front(B); time.sleep(3); front(A) # it hears the call only a few seconds after it was in front
     e2e.dial('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
     callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('t-call-choice'); tap('Twofold'); time.sleep(4)
-    home(B); time.sleep(1); shot('t-call-asked'); e2e.maybe('Join', 8); time.sleep(4); e2e.maybe('Back to this call', 3); see('Tray with', 30); shot('t-call-start') # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
+    home(B); time.sleep(1); shot('t-call-asked'); e2e.maybe('Join', 8); time.sleep(4); e2e.maybe('Back to this call', 3); front(A); time.sleep(2); now_start(); front(B); time.sleep(1); see('Tray with', 30); shot('t-call-start') # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
     try:
         done = 0
         for k in range(12):
