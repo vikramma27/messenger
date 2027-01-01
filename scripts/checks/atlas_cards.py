@@ -16,7 +16,7 @@ KINDS, REGIONS = "EPIBWRT", {"ta", "in", "cn", "se", "me", "af", "eu", "am", "oc
 WORKS = {"wp": r".+", "ow1": r"[a-z0-9-]+", "ow2": r"[a-z0-9-]+", "ou": r"[a-z0-9-]+", "tn": r"(7|7b|8|9|10|11|12)\.\d+", "nc": r"[a-z]{4}\d{3}\.\d+",
          "ug": r"\d+", "br": r"\d+", "mt": r"[\w-]+", "nb": r"[a-z0-9/-]+"}
 NEAR = 0.6  # degrees
-SMALL_ISLANDS = {"columbus", "nan-madol", "pacific-tests", "taputapuatea", "sweet-potato", "moai", "rai-stones", "stick-charts", "kon-tiki"}  # too small for the land of the map
+SMALL_ISLANDS = {"columbus", "nan-madol", "pacific-tests", "taputapuatea", "sweet-potato", "moai", "rai-stones", "stick-charts", "kon-tiki", "banda"}  # too small for the land of the map
 MOST = 2_000_000
 
 
