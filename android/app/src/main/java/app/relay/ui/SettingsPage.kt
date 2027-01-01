@@ -125,6 +125,7 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             }
         }
     } }
+    var q by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }; SettingsSearch(q, s.vaultHidden) { q = it }; if (q.isNotBlank()) return
     Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp).tied(at = Dp.Unspecified)) { i -> if (i != 1 || s.theme != Theme.BLACK) listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i].let { t -> light(t) { set { it.copy(theme = t) } } } }
     Card {
         Item("Text size and look", if (s.textScale == 1f) "Movement, black screen, vibration" else "${(s.textScale * 100).toInt()} % text size", R.drawable.ic_access, onClick = go("look")); Line()

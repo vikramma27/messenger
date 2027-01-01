@@ -1,0 +1,44 @@
+package app.relay
+
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Settings
+import app.relay.ui.Page
+import app.relay.ui.SettingsIndex
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Everything in the settings is found by its name and by what people call it. */
+@RunWith(RobolectricTestRunner::class)
+class SettingsSearchTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private lateinit var relay: Relay
+
+    @Before fun setUp() { quietRig(); relay = Relay(); rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }; rule.see("Chats") }
+    @After fun tearDown() { runCatching { relay.close() } }
+    private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }; rule.waitForIdle() }
+
+    @Test fun aSettingIsFoundByWhatPeopleCallIt() {
+        fun first(q: String) = SettingsIndex.find(q, false).map { it.title }
+        assertTrue("Read receipts" in first("blue ticks")); assertTrue("Lock after" in first("fingerprint")); assertEquals("Ringtone", first("ringtone").first()); assertTrue("Atlas of history" in first("globe")); assertTrue("Colours" in first("dark")); assertTrue(first("qqq").isEmpty()); assertTrue(first("  ").isEmpty())
+    }
+    @Test fun aHiddenVaultIsNotFound() { assertTrue(SettingsIndex.find("vault", false).isNotEmpty()); assertTrue(SettingsIndex.find("vault", true).isEmpty()); assertTrue(SettingsIndex.find("pin", true).none { it.title == "Vault" }) }
+    @Test fun oneWritesAndLandsThere() {
+        go(Page.Settings("")); rule.write("Search the settings", "ringtone"); rule.see("Ringtone"); rule.shot("settings-search"); assertEquals(emptyList<String>(), rule.stumbles()); rule.write("Search the settings", "zzzz"); rule.see("Nothing in the settings is called so"); rule.tap("Clear the search"); rule.see("Text size and look")
+        rule.write("Search the settings", "atlas"); rule.tap("Atlas of history"); rule.see("Time wheel")
+    }
+    /** The index is written by hand: each name must stand on the page it leads to. */
+    @Test fun whatTheIndexPromisesStandsOnItsPage() {
+        rule.work { e.save { s: Settings -> s.copy(lock = true) } }; val lost = ArrayList<String>()
+        for ((p, all) in SettingsIndex.all.filter { it.page is Page.Settings }.groupBy { it.page }) { go(p); for (x in all) if (runCatching { rule.see(x.title) }.isFailure) lost += "${x.title} on ${x.where}" }
+        assertTrue(lost.joinToString(), lost.isEmpty())
+    }
+}
