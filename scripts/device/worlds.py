@@ -10,7 +10,7 @@ def drawn(pkg, what):
     sh(f'dumpsys gfxinfo {pkg} reset', ok=False); time.sleep(5); s = sh(f'dumpsys gfxinfo {pkg}', ok=False)
     m = {k: (re.search(k + r': (\S+)', s) or [0, '?'])[1] for k in ('Total frames rendered', '50th percentile', '95th percentile')}; print('   drawn in 5 s,', what + ':', m, flush=True)
 def world(name):
-    home(A); tap('Play', exact=True); time.sleep(1.5); e2e.down('A sky of your own'); tap('A sky of your own'); time.sleep(1.5); shot('worlds-0-page'); e2e.down(name); tap(name); time.sleep(3)
+    home(A); tap('Play', exact=True); time.sleep(1.5); e2e.down(name); shot('worlds-0-play'); tap(name); time.sleep(3)
 def sent(n, what):
     """The page where to send it: to the other one, and there it is opened."""
     see('Contact', 20); shot(f'worlds-{n}-send'); tap('Contact', exact=True); time.sleep(1.5); tap('Done', exact=True); time.sleep(4); shot(f'worlds-{n}-sent'); print('   after sending:', words()[-14:], flush=True)
@@ -29,8 +29,19 @@ def atlas():
     for k in range(3): tap('The next moment'); time.sleep(2)
     shot('worlds-3-card'); swipe(300, 900, 800, 1000, 500); time.sleep(1); shot('worlds-3-turned'); tapif('Close the card', exact=True); time.sleep(1)
     tap('Search', exact=True); time.sleep(1); write('A word, a place or a year', 'Chola'); hide(); time.sleep(1.5); shot('worlds-3-search'); back(); time.sleep(1)
-    tapif('Close the card', exact=True); tap('Side by side', exact=True); time.sleep(2); shot('worlds-3-beside'); back(); time.sleep(1); tap('More', exact=True); tap('Guess the year'); time.sleep(2); shot('worlds-3-guess'); back(); time.sleep(1)
+    tapif('Close the card', exact=True); tap('More', exact=True); tap('Side by side'); time.sleep(2); shot('worlds-3-beside'); back(); time.sleep(1); tap('More', exact=True); tap('Guess the year'); time.sleep(2); shot('worlds-3-guess'); back(); time.sleep(1)
     tap('More', exact=True); tap('Send this moment'); time.sleep(1.5); sent('3', 'History. Tap to open')
+def far():
+    """The atlas as a whole: the ball in the night, time that runs, a journey, a town, the travels, five questions."""
+    def menu(x): tapif('Close the card', exact=True); tap('More', exact=True); time.sleep(.8); tap(x); time.sleep(2)
+    world('Atlas of history'); time.sleep(3); shot('far-0-map'); menu('The whole earth'); time.sleep(3); shot('far-1-ball'); drawn(A, 'the ball'); swipe(300, 900, 850, 900, 500); time.sleep(2); shot('far-1-turned')
+    tap('Let the time run fast'); drawn(A, 'the ball while time runs'); shot('far-2-runs'); tapif('Let the time stand')
+    tap('Journeys', exact=True); time.sleep(1.5); shot('far-3-journeys'); e2e.down('On the Silk Road'); tap('On the Silk Road'); time.sleep(4); shot('far-3-first'); tapif('Wait here')
+    for k in range(3): tap('The next halt'); time.sleep(3.5); shot(f'far-3-halt-{k}')
+    drawn(A, 'a journey'); tap('End the journey'); time.sleep(1); tap('Near you', exact=True); time.sleep(1.5); shot('far-4-which'); write('A town or a country', 'Madurai'); hide(); time.sleep(1); tap('Madurai'); time.sleep(2); shot('far-4-near'); back(); time.sleep(1)
+    menu('Something new'); time.sleep(3); shot('far-5-new'); menu('Your travels'); shot('far-5-travels'); back(); time.sleep(1); menu('Five questions'); time.sleep(2); shot('far-6-five'); tap('End the questions'); time.sleep(1)
+    tap('Search', exact=True); time.sleep(1); write('A word, a place or a year', 'lighthouse'); hide(); time.sleep(1.5); shot('far-7-search')
+    sh('am start -a android.intent.action.VIEW -d open:atlas -n ' + A + '/app.relay.MainActivity', ok=False); time.sleep(3); see('Time wheel'); shot('far-8-from-outside')
 def shapes():
     """A voice message becomes shapes, and the shapes become a real video, made by the encoder of the phone."""
     sh(f'pm grant {A} android.permission.RECORD_AUDIO'); home(A); tap('Contact', exact=True); b = see('Record a voice message')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 7000'); time.sleep(4); shot('worlds-4-voice')
