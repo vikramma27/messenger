@@ -37,6 +37,9 @@ import app.relay.core.Online
 import app.relay.ui.Skeleton
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import app.relay.R
+import app.relay.ui.Item
+import app.relay.ui.shown
 import app.relay.ui.Btn
 import app.relay.ui.Button
 import app.relay.ui.HEM_ROOM
@@ -162,6 +165,9 @@ fun PlayTab() {
                 if (large) Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { gameKinds.forEach { tile(it) } }
                 else Loft(gameKinds, if (wide) 4 else 2, if (tables.isEmpty() && !wide && gameKinds.size <= 4) ((page - 270.dp) / 2).coerceIn(172.dp, 240.dp) else 172.dp) { nav.go(Page.NewGame(it)) }
                 if (tables.isEmpty() && known) Say("Everybody plays on their own phone and in their own time: without a turn timer nobody is hurried. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
+                var chain by remember { mutableStateOf(false) }
+                app.relay.ui.Card { Item("Word chain", "For two: one word each, on one thread. Whenever there is time.", R.drawable.ic_link) { chain = true } }
+                if (chain) ChainWith { chain = false }
                 val done = tables.filter { it.status == "done" }
                 HeadToHeadSection(done.size)
                 if (done.isNotEmpty()) Section("Finished")
@@ -268,4 +274,14 @@ internal fun InviteCard(message: Message, invite: GameInvite, time: @Composable 
         }
         Timed(time) { Button(if (t == null) "Join" else "Open", Modifier.noAir(), Btn.TONAL, small = true) { nav.go(Page.Game(invite.room, invite.secret)) } }
     }
+}
+
+/** A word chain lies in the chat of two: with whom? */
+@Composable
+private fun ChainWith(onClose: () -> Unit) = app.relay.ui.Sheet(onClose) {
+    val a = LocalActs.current; val nav = LocalNav.current; val all by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(null)
+    Say("Word chain with whom?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+    val two = all.orEmpty().filter { it.chat.kind == app.relay.core.ChatKind.DIRECT && !it.chat.locked && app.relay.ui.writable(it) }
+    two.forEach { x -> Item(x.shown, front = { app.relay.ui.Avatar(x.contact?.id ?: x.chat.id, x.shown, x.avatar, 40.dp) }) { onClose(); nav.go(Page.NewChain(x.chat.id)) } }
+    if (all != null && two.isEmpty()) Say("It needs somebody you are connected with.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
 }

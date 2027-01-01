@@ -41,3 +41,7 @@ Written 26 December 2026 on branch `places`. The cloth over each place, the open
 | Below Android 13 there is no shader | The same cloth is put together from a woven tile and lines | `FilmTest.theClothOfAnOlderPhone` draws it; how fast it is there, only such a phone can tell (PHONE) |
 | Sixty frames on a middle phone | Only the drawing changes while something moves | PHONE: the virtual phone has no graphics chip |
 | A phone turned on its side | Play, the assistant and one's own face, the only way to the settings, lay below the edge; now all seven fit, as signs without words | `PlacesTest.onASmallPhoneOnItsSideEveryPlaceIsInReach`, `onALargePhoneOnItsSideEveryPlaceIsInReach` |
+| The largest letters in the sheet of things to send | "Document" was broken into "Documen" and "t"; a word under a bead gets smaller instead | `PlacesTest.withTheLargestLettersNoWordUnderABeadIsBroken` |
+| The largest letters on the very first page of a low phone | "Invite someone" lay half behind the bar; the sentence above it gives way | `QuietPagesTest.theFirstStepIsSeenWithTheLargestLetters` |
+| A word chain is looked for on the page for playing | it stands there and asks with whom; only chats of two are offered | `PlacesTest.aWordChainBeginsFromThePageForPlaying` |
+| A call is asked for while the phone has no connection | the question before the call says so; one can still try | `AskCallTest.withoutANetworkTheQuestionSaysSo` |

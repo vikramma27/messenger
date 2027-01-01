@@ -122,6 +122,7 @@ class QuietPagesTest {
     }
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theFirstStepIsSeenOnTheSmallestPhone() = firstSteps("small")
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun theFirstStepIsSeenOnALowPhone() = firstSteps("low")
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f) fun theFirstStepIsSeenWithTheLargestLetters() = firstSteps("large-letters")
     @Test fun theFirstStepIsSeenOnAUsualPhone() = firstSteps("usual")
 
     @Test fun theEmptyPagesShowWhatBelongsThere() {

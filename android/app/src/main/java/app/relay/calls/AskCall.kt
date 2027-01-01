@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.Graph
 import app.relay.R
 import app.relay.core.Bond
@@ -78,6 +79,7 @@ private fun rung(n: Int, video: Boolean) = "It rings ${if (n == 1) "one person" 
 internal fun AskCall(w: Wish, onNo: () -> Unit, onYes: () -> Unit) = Dyed(w.chat) { Waits {
     Hanging(w.words, false, onNo, onYes, {
         if (!w.group && elsewhere(w.chat)) Say("They are on another call right now.", Type.titleSmall, Modifier.fillMaxWidth(), Ui.dye.solid, align = TextAlign.Center)
+        if (app.relay.ui.LocalActs.current.engine.online.collectAsStateWithLifecycle().value == app.relay.core.Online.OFF) Say("This phone is not connected right now. The call cannot reach them until it is.", Type.body, Modifier.fillMaxWidth(), Ui.c.text2, align = TextAlign.Center)
         if (w.note.isNotEmpty()) Say(w.note, Type.body, Modifier.fillMaxWidth(), Ui.c.text2, align = TextAlign.Center)
     }, head = { Held(w) }) { go ->
         Button("Not now", kind = Btn.TEXT, small = true, onClick = onNo)

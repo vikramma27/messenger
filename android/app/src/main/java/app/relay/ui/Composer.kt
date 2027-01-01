@@ -909,7 +909,7 @@ internal fun Beads(row: List<Way>, modifier: Modifier = Modifier, bead: androidx
             val color = if (x.danger) Ui.c.danger else Ui.c.text
             Column(Modifier.weight(1f).clickable(quiet(), null, role = androidx.compose.ui.semantics.Role.Button) { scope.launch { pluck.go() }; x.go() }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                 Box(Modifier.offset { IntOffset(0, (5.dp.toPx() * pluck.at((i + 0.5f) / row.size, 2f)).roundToInt()) }.size(bead).clip(Shape.full).background(bg).border(1.5.dp, line, Shape.full), Alignment.Center) { Glyph(x.icon, size = if (bead > 60.dp) 26.dp else 24.dp, tint = color) }
-                Say(x.name, Type.caption, color = color, align = androidx.compose.ui.text.style.TextAlign.Center)
+                Whole(x.name, Type.caption.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), Modifier.padding(horizontal = 2.dp), color, least = 0.5f) // one word, never broken in two
             }
         }
     }

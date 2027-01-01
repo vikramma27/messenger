@@ -237,7 +237,7 @@ fun ChatList() {
                         @Composable fun under(most: Dp) = maxOf(placeHigh(most + rows) - rows, 228.dp).let { if (said > 0.dp) maxOf(it - said, minOf(it, 180.dp)) else it }
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
-                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = under(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { if (!hung.isNullOrEmpty()) HungEmpty(hung, { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } else Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = under(560.dp)), "Invite someone", "Scan their invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
+                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = under(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { if (!hung.isNullOrEmpty()) HungEmpty(hung, { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } else Empty("No threads yet", if (LocalDensity.current.fontScale > 1.45f) "Begin with one person." /* so that the first button stands on the first screen */ else "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = under(560.dp)), "Invite someone", "Scan their invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
                                 Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = under(460.dp)))
                                 Filter.Later -> Unit
                                 Filter.Groups -> Empty("No groups yet", "Bring up to ${app.relay.core.Engine.MAX_GROUP} people together.", Modifier.heightIn(max = under(520.dp)), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
@@ -326,7 +326,7 @@ private class HungNote(val title: String, val body: String, val onClose: (() -> 
 /** The empty list while there is a notice: it hangs as a tag from the end of the loose thread, above the words and the two ways on. Without one the thread lies as [Empty] draws it. */
 @Composable
 private fun HungEmpty(all: List<HungNote>, onScan: () -> Unit, onInvite: () -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-    val low = with(LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 640.dp
+    val low = with(LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() / maxOf(1f, fontScale) } < 640.dp
     all.forEachIndexed { i, n -> HungTag(n, i == 0, low) }
     Column(Modifier.padding(start = 24.dp, end = 24.dp, top = if (low) 12.dp else 24.dp), Arrangement.spacedBy(10.dp)) {
         Say("No threads yet", Type.headline, Modifier.semantics { heading() })

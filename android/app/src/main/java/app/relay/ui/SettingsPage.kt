@@ -128,8 +128,8 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var q by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }; SettingsSearch(q, s.vaultHidden) { q = it }; if (q.isNotBlank()) return
     Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp).tied(at = Dp.Unspecified)) { i -> if (i != 1 || s.theme != Theme.BLACK) listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i].let { t -> light(t) { set { it.copy(theme = t) } } } }
     Card {
-        Item("Text size and look", if (s.textScale == 1f) "Movement, black screen, vibration" else "${(s.textScale * 100).toInt()} % text size", R.drawable.ic_access, onClick = go("look")); Line()
-        Item("Chats", "Typing, stickers, disappearing messages", R.drawable.ic_chat_bubble, onClick = go("chats")); Line()
+        Item("Text size and look", if (s.textScale == 1f) "Letters, colours, wallpaper, movement" else "${(s.textScale * 100).toInt()} % text size", R.drawable.ic_access, onClick = go("look")); Line()
+        Item("Chats", "Voice as text, suggested words, stickers, disappearing messages", R.drawable.ic_chat_bubble, onClick = go("chats")); Line()
         Item("Notifications and sounds", if (!s.notify) "Off" else when (s.preview) { Preview.ALL -> "Show who and what"; Preview.NAME -> "Show who, not what"; else -> "Show nothing" }, R.drawable.ic_notifications, onClick = go("notifications")); Line()
         Item("Calls", if (s.relayCalls) "Your internet address stays hidden" else "Straight from phone to phone", R.drawable.ic_call, onClick = go("calls"))
     }
@@ -241,6 +241,11 @@ private fun ChatsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Card {
         Item("Disappearing messages", "New chats start with: ${TIMERS.find { it.first == s.timer }?.second ?: span(s.timer)}", R.drawable.ic_timer) { timer = true }; Line()
         Toggle("Status", "A place in the bar for the status of your contacts and for yours. They disappear after 24 hours.", s.showStatus, icon = R.drawable.ic_auto_stories) { on -> set { it.copy(showStatus = on) } }
+    }
+    Section("Reading and listening")
+    Card {
+        Toggle("Show voice messages as text", "Writes down what was said under every voice message, where the phone can do it itself.", s.transcripts, icon = R.drawable.ic_text_fields) { on -> set { it.copy(transcripts = on) } }; Line()
+        val nav = LocalNav.current; Item("Suggested words", if (s.aiReplies) "What you usually write, offered at its time. Needs no assistant and no download." else "Off", R.drawable.ic_lightbulb) { nav.go(Page.Learned) }
     }
     Section("Writing")
     Card {
@@ -388,8 +393,7 @@ private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Section("Accessibility")
     Card {
         Toggle("Less movement", "Pages and buttons change without sliding or pulsing.", s.reduceMotion) { on -> set { it.copy(reduceMotion = on) } }; Line()
-        Toggle("Feel taps", "A short vibration when something happens.", s.haptics) { on -> set { it.copy(haptics = on) } }; Line()
-        Toggle("Show voice messages as text", "Writes down what was said under every voice message, where the phone can do it itself.", s.transcripts) { on -> set { it.copy(transcripts = on) } }
+        Toggle("Feel taps", "A short vibration when something happens.", s.haptics) { on -> set { it.copy(haptics = on) } }
         if (Rig.quiet(LocalContext.current)) { Line(); Toggle("Less noise in voice messages", "This phone filters the noise around you while it records. Only the filtered recording exists.", s.lessNoise) { on -> set { it.copy(lessNoise = on) } } }
     }
 }

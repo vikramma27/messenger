@@ -13,6 +13,7 @@ import app.relay.calls.Call
 import app.relay.calls.CallBack
 import app.relay.calls.Calls
 import app.relay.calls.Stage
+import app.relay.core.Online
 import app.relay.core.Bond
 import app.relay.core.CallEnd
 import app.relay.core.CallRow
@@ -74,6 +75,11 @@ class AskCallTest {
             rule.tap(if (video) "Video call" else "Voice call"); asked(words)
             rule.tap("Call"); rings(other.id, video); assertFalse("the question is gone", there(words)); over()
         }
+    }
+
+    @Test fun withoutANetworkTheQuestionSaysSo() {
+        allowed(); rule.runOnUiThread { nav.talk(other.id) }; rule.tap("Voice call"); rule.see("Voice call to Contact?"); rule.gone("not connected right now"); rule.tap("Not now")
+        rule.work { e.wanted.value = false }; rule.holds("the line is closed") { e.online.value == Online.OFF }; rule.tap("Voice call"); rule.see("This phone is not connected right now"); assertNull(now.value)
     }
 
     /** Android's own question about the microphone comes after the yes, never before. */

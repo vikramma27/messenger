@@ -253,6 +253,13 @@ class PlacesTest {
         begin(); rule.mainClock.autoAdvance = false; Dawns.forget(app, true); touch("Bring both books"); pass(Film.STILL + 80L); soon("Message"); rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; pass(Film.STILL + 80L); soon("No calls yet")
         go(Page.Settings()); pass(400); touch("Night"); rule.waitUntil(20_000) { pass(16); e.settings.value.theme == Theme.DARK }; assertTrue(there("Text size and look"))
     }
+    @Test fun aWordChainBeginsFromThePageForPlaying() {
+        begin(); rule.runOnUiThread { nav.tab = Spot.PLAY }; rule.tap("Word chain"); rule.see("Word chain with whom?"); rule.shot("film/1-chain-with"); rule.tap("Contact"); rule.holds("its page") { top() == Page.NewChain(other.id) }
+    }
+    /** In the sheet of things to send a word was broken in two: "Documen" and "t". */
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f) @Test fun withTheLargestLettersNoWordUnderABeadIsBroken() {
+        begin(); go(Page.Talk(other.id)); rule.tap("Attach"); rule.see("Send something"); rule.shot("film/1-beads-large"); for (w in listOf("Document", "Countdown", "Location")) assertTrue(w, rule.uncut(w)); assertEquals(emptyList<String>(), rule.crooked())
+    }
     /** Play, the assistant and the way to the settings lay below the edge of a phone on its side. */
     private fun everyPlaceIsInReach(name: String) {
         begin(); val high = rule.activity.resources.displayMetrics.heightPixels

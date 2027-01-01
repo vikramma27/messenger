@@ -12,7 +12,7 @@ The worlds are easy to find: on the page for playing, in the settings, among the
 
 The settings can be searched, also by other words: "blue ticks" leads to read receipts. The search above your chats finds these too, and the games and worlds.
 
-Easier to find your way: each game says in a few words what it is, the menu of a chat is in three parts, a contact's page leads to the morning greetings, the listening room and the alarm for the two of you, a countdown has its own picture beside the events, and inviting somebody has one name everywhere. On a phone turned on its side every place and the way to the settings are in reach.
+Easier to find your way: each game says in a few words what it is, the menu of a chat is in three parts, a contact's page leads to the morning greetings, the listening room and the alarm for the two of you, a countdown has its own picture beside the events, and inviting somebody has one name everywhere. On a phone turned on its side every place and the way to the settings are in reach. With very large letters no word under the things to send breaks in two. A word chain starts from the page for playing too, "Show voice messages as text" and the suggested words stand under Chats in the settings, and before a call the app says when the phone has no connection.
 
 ## 2.0.0, 1 January 2027
 
