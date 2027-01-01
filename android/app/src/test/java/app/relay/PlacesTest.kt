@@ -253,6 +253,14 @@ class PlacesTest {
         begin(); rule.mainClock.autoAdvance = false; Dawns.forget(app, true); touch("Bring both books"); pass(Film.STILL + 80L); soon("Message"); rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; pass(Film.STILL + 80L); soon("No calls yet")
         go(Page.Settings()); pass(400); touch("Night"); rule.waitUntil(20_000) { pass(16); e.settings.value.theme == Theme.DARK }; assertTrue(there("Text size and look"))
     }
+    /** Play, the assistant and the way to the settings lay below the edge of a phone on its side. */
+    private fun everyPlaceIsInReach(name: String) {
+        begin(); val high = rule.activity.resources.displayMetrics.heightPixels
+        for (n in listOf("New chat", "You", "Chats", "Status", "Calls", "Play", "Assistant")) { val b = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(n, substring = n != "You") and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot }; assertTrue("$n: $b of $high", b.any { it.height >= 40 && it.width >= 40 && it.bottom <= high }) }
+        rule.shot("film/1-lying-$name"); rule.tap("Play"); assertEquals(Spot.PLAY, nav.tab); rule.tap("You"); rule.tap("Settings"); rule.holds("the settings") { top() is Page.Settings }
+    }
+    @Config(qualifiers = "w640dp-h360dp-land") @Test fun onASmallPhoneOnItsSideEveryPlaceIsInReach() = everyPlaceIsInReach("small")
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi") @Test fun onALargePhoneOnItsSideEveryPlaceIsInReach() = everyPlaceIsInReach("large")
     @Test fun aTurnedPhoneKeepsThePlaceAndShowsItsList() {
         begin(); rule.runOnUiThread { nav.tab = Spot.CALLS }; rule.see("No calls yet"); RuntimeEnvironment.setQualifiers("w640dp-h360dp-land"); rule.activityRule.scenario.recreate(); rule.see("No calls yet"); assertEquals(Spot.CALLS, nav.tab); assertEquals(emptyList<String>(), rule.stumbles()); rule.shot("film/1-turned")
         rule.runOnUiThread { nav.tab = Spot.CHATS }; rule.see("Bring both books")

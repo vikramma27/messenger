@@ -40,3 +40,4 @@ Written 26 December 2026 on branch `places`. The cloth over each place, the open
 | The first steps on a small phone with the cloth above them | "Invite someone" still ends above the bar | `QuietPagesTest.theFirstStepIsSeenOnTheSmallestPhone` |
 | Below Android 13 there is no shader | The same cloth is put together from a woven tile and lines | `FilmTest.theClothOfAnOlderPhone` draws it; how fast it is there, only such a phone can tell (PHONE) |
 | Sixty frames on a middle phone | Only the drawing changes while something moves | PHONE: the virtual phone has no graphics chip |
+| A phone turned on its side | Play, the assistant and one's own face, the only way to the settings, lay below the edge; now all seven fit, as signs without words | `PlacesTest.onASmallPhoneOnItsSideEveryPlaceIsInReach`, `onALargePhoneOnItsSideEveryPlaceIsInReach` |

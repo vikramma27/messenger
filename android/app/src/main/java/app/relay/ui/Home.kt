@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
@@ -230,14 +232,25 @@ fun Rail(nav: Nav) {
             val w = size.width - 1.dp.toPx(); fun f(v: Float) = v.dp.toPx()
             drawPath(Path().apply { moveTo(w, 0f); lineTo(w, y - f(58f)); cubicTo(w, y - f(30f), w - f(8f), y - f(26f), w - f(8f), y); cubicTo(w - f(8f), y + f(26f), w, y + f(30f), w, y + f(58f)); lineTo(w, size.height) }, c.ink, style = Stroke(f(1.5f)))
             drawCircle(c.ink, f(3.5f), Offset(w - f(8.5f), y))
-        }.systemBarsPadding().padding(vertical = 12.dp).selectableGroup(),
-        Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+        }.systemBarsPadding().padding(vertical = if (low()) 4.dp else 12.dp).selectableGroup(),
+        Arrangement.spacedBy(if (low()) 2.dp else 8.dp), Alignment.CenterHorizontally,
     ) {
-        Fab(R.drawable.ic_edit, "New chat") { nav.tab = Spot.CHATS; nav.go(Page.NewChat) }
-        Spacer(Modifier.height(8.dp))
-        spots().forEach { s -> Place(s, nav.tab == s, n[s], letters, Modifier.width(80.dp).height(68.dp).onGloballyPositioned { tops[s] = it.positionInRoot().y + it.size.height / 2f }) { nav.tab = s } }
-        Spacer(Modifier.weight(1f))
-        MyFace(40) { nav.go(Page.You) }
+        // A phone that lies on its side is too low for all of it below each other: what is new and one's own face stand beside each other then, and the places are signs without words.
+        if (low()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp, 48.dp).clickable(quiet(), null, role = Role.Button) { nav.tab = Spot.CHATS; nav.go(Page.NewChat) }.semantics { contentDescription = "New chat" }, Alignment.Center) { Box(Modifier.size(38.dp).clip(Shape.m).background(c.ink), Alignment.Center) { Glyph(R.drawable.ic_edit, size = 20.dp, tint = c.bg) } }
+                Box(Modifier.size(44.dp, 48.dp), Alignment.Center) { MyFace(34) { nav.go(Page.You) } }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                spots().forEach { s -> Place(s, nav.tab == s, n[s], letters, Modifier.width(80.dp).height(48.dp).onGloballyPositioned { tops[s] = it.positionInRoot().y + it.size.height / 2f }, words = false) { nav.tab = s } }
+            }
+        } else {
+            Fab(R.drawable.ic_edit, "New chat") { nav.tab = Spot.CHATS; nav.go(Page.NewChat) }
+            Spacer(Modifier.height(8.dp))
+            spots().forEach { s -> Place(s, nav.tab == s, n[s], letters, Modifier.width(80.dp).height(68.dp).onGloballyPositioned { tops[s] = it.positionInRoot().y + it.size.height / 2f }) { nav.tab = s } }
+            Spacer(Modifier.weight(1f))
+            MyFace(40) { nav.go(Page.You) }
+        }
     }
 }
 
@@ -259,18 +272,18 @@ private fun letters(room: Dp): TextUnit {
 }
 
 @Composable
-private fun Place(d: Spot, on: Boolean, sign: Sign?, letters: TextUnit, modifier: Modifier, onClick: () -> Unit) {
+private fun Place(d: Spot, on: Boolean, sign: Sign?, letters: TextUnit, modifier: Modifier, words: Boolean = true, onClick: () -> Unit) {
     val c = Ui.c
     val n = sign?.n ?: 0
     val said = d.label + when { n > 0 -> ", $n new"; sign?.dot != null -> ", ${sign.dot}"; else -> "" }
     val tap = haptics()
-    Column(modifier.clickable(quiet(), null, role = Role.Tab) { tap.play(Tap.PICK); onClick() }.semantics(mergeDescendants = true) { selected = on; contentDescription = said }.padding(top = 10.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    Column(modifier.clickable(quiet(), null, role = Role.Tab) { tap.play(Tap.PICK); onClick() }.semantics(mergeDescendants = true) { selected = on; contentDescription = said }.padding(top = if (words) 10.dp else 0.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp, 30.dp), Alignment.Center) {
             Glyph(if (on) d.on else d.icon, Modifier.leaps(d, on), tint = if (on) c.text else c.text2)
             if (n > 0) Box(Modifier.align(Alignment.TopEnd).offset(0.dp, (-4).dp).clip(Shape.full).background(c.bg).padding(2.dp).heightIn(min = 19.dp).widthIn(min = 19.dp).clip(Shape.full).background(c.ink).padding(horizontal = 5.dp), Alignment.Center) { Text(if (n > 99) "99+" else "$n", Modifier.clearAndSetSemantics { }, color = c.onInk, style = Type.meta.copy(fontSize = letters * 0.88f, fontWeight = FontWeight(650))) }
             if (sign?.dot != null) Box(Modifier.align(Alignment.TopEnd).offset((-12).dp, 1.dp).size(9.dp).clip(Shape.full).background(c.dyes[0].solid))
         }
-        Whole(d.label, placeStyle(letters, on), Modifier.clearAndSetSemantics { testTag = "place" }, if (on) c.text else c.text2)
+        if (words) Whole(d.label, placeStyle(letters, on), Modifier.clearAndSetSemantics { testTag = "place" }, if (on) c.text else c.text2)
     }
 }
 
