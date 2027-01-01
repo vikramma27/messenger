@@ -51,9 +51,9 @@ import kotlinx.coroutines.delay
 /** What an update brought. It shows itself once to whoever had the app before, and stays in the settings under "About". */
 internal object News {
     /** The version these things came with. A later small version without news of its own leaves it as it is. */
-    const val NOW = "1.9.0"
+    const val NOW = "2.1.0"
     /** What stands below these came with the version before, for whoever left that one out. */
-    const val BEFORE = "1.8.0"
+    const val BEFORE = "2.0.0"
 
     /** Not for somebody who has just installed the app: to them everything is new. */
     fun due(c: Context, s: Settings) = s.newsSeen != NOW && c.packageManager.getPackageInfo(c.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
@@ -64,15 +64,16 @@ internal object News {
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
 
     /** How many of [things] are of [NOW]. */
-    const val FRESH = 21
+    const val FRESH = 2
 
     val things = listOf(
+        Thing("The atlas of history, much larger", "An earth that turns in the night, with more than fifteen thousand places to touch. Let time run, follow a journey from halt to halt, see what happened near your town, and play five questions. What you have not read yet comes first.", Scene.WEB, "Open the atlas") { it.go(Page.Atlas()) },
+        Thing("Search in the settings", "Write what you are looking for in your own words, such as blue ticks, fingerprint or ringtone.", Scene.LETTERS, "Open the settings") { it.go(Page.Settings("")) },
         Thing("Shapes of sound", "Hold a voice message or a song and see it as rings, hills, sparks, cloth, bells or a knot. The microphone can show the room as well. A finger stirs the picture, and up to thirty seconds become a video.", Scene.LOUD, "Look at it") { it.go(Page.Shapes()) },
         Thing("Countdowns", "A cord with a knot for each day until a birthday, a trip or an exam. Tie in words, a picture, your voice or a question. On its day a knot is drawn open. In a chat: Attach, then Countdown.", Scene.SPARK, "Open your chats") { it.home() },
         Thing("A small garden under glass", "Plants, grazers and hunters that live by themselves, have young and change over generations. Let it rain, bring warmth or wind, follow one animal through its life, and send the garden to somebody who then grows the same.", Scene.DAWN, "Open the garden") { it.go(Page.Garden()) },
         Thing("People, doodles and moving emoji", "More than two hundred new stickers: people who say what you say every day in Tamil, Tanglish, Hindi and English, doodles, and emoji that move. In the shelf, More packs brings hundreds more from our website. Search in any of these languages.", Scene.FACES, "Open your chats") { it.home() },
         Thing("Gravity", "Pull back as with a bow and let a planet go: dots show its way before you throw. Skies to begin with, fourteen tasks, and a sky can be sent into a chat, where the other one plays on.", Scene.DAWN, "Open it") { it.go(Page.Gravity()) },
-        Thing("An atlas of history", "Turn the wheel of time and watch the world change, from 3000 BC to today. Touch a knot to read what happened there, lay two places side by side, or let a friend guess the year.", Scene.WEB, "Open the atlas") { it.go(Page.Atlas()) },
         Thing("Room beyond Blomp", "When Blomp is full, new photos and files go on in your Google Drive, encrypted, if you keep the chats there too. The page says how much lies where. The last gigabyte stays free for your mail.", Scene.CLOUD, "Open the backup") { it.go(Page.Backup) },
         Thing("Who sees that you are online", "Your contacts or nobody, and for single people always or never. Also on the page of a person. From whom you hide it, you do not see theirs.", Scene.LOCK, "Choose") { it.go(Page.Settings("privacy")) },
         Thing("Messages in time", "Some phones stop apps by rules of their own. The app says which switches to set on yours, and opens their pages.", Scene.LOUD, "Look at it") { it.go(Page.Settings("delivery")) },

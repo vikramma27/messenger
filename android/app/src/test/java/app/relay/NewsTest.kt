@@ -74,6 +74,9 @@ class NewsTest {
         rule.mainClock.advanceTimeBy(5_000); rule.waitForIdle(); assertEquals("neither of them again", Page.Home, page)
     }
 
+    /** 2.0.0 came with the number of 1.9.0 here, so nobody was told of its news. A small version may leave the number; a larger one may not. */
+    @Test fun theNewsBelongToThisVersion() = assertEquals(BuildConfig.VERSION_NAME.split('.').take(2), News.NOW.split('.').take(2))
+
     @Test fun whoHasJustInstalledIsNotTold() {
         installed(9_000, 9_000); begin()
         rule.see("Chats"); rule.mainClock.advanceTimeBy(5_000); rule.waitForIdle()

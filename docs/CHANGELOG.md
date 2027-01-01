@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0, January 2027
+
+The atlas of history is much larger. From far away the map rolls up into an earth that turns in the night, and unrolls as you come closer. More than fifteen thousand small lights lie on it, from an open collection: battles, temples, towns, discoveries, people. They are in the app and need no internet, and they say that we have not checked them.
+
+In the atlas time runs by itself, in three paces. Journeys sew a thread from place to place and tell what happened at each; the phone can read them out. Every card has a small woven scene and says what happened elsewhere at the same time.
+
+"Near you" shows what happened around a town you choose. "Your travels" is a cloth of everything you opened, and "Something new" brings what you have not seen. Both stay on your phone. Five questions, with points: which year, where, what was first, what was at the same time.
+
+The worlds are easy to find: on the page for playing, in the settings, among the things to send in a chat, and the atlas when you hold the app's sign.
+
+The settings can be searched, also by other words: "blue ticks" leads to read receipts.
+
 ## 2.0.0, 1 January 2027
 
 Stickers: 128 new ones with people and doodles who say everyday words in Tamil, Tanglish, Hindi and English, and 109 emoji that move. 768 more lie in 17 packs on our website and come when you load them. The search understands Tamil and Hindi words for all of them.
