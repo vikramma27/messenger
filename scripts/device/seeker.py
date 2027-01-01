@@ -196,6 +196,9 @@ def old():
     try: e2e.wipe(B)
     except BaseException as x: print('   could not wipe first:', repr(x)[:200])
     sh('settings put system font_scale 2.0'); sh(f'pm clear {B}'); e2e.front(B); see('Begin', 90); time.sleep(3)
+    try: old_(B)
+    finally: sh('settings put system font_scale 1.0')
+def old_(B):
     def s(name):
         time.sleep(1.5); shot('p-old-' + name); labels('old ' + name); print(f'OLD {name}:', words()[:30], flush=True)
     s('01-welcome'); tap('Begin'); see('Make your mark'); s('02-mark')
@@ -210,9 +213,15 @@ def old():
         for i in range(4): scroll(); s(f'12-you-{i}')
     except BaseException as x:
         print('   the script stumbled:', repr(x)[:300]); shot('p-old-stumble'); print(words())
-    # the chat with the daughter, in the same large letters
-    home(A); s('20-list'); chat(); s('21-chat'); emu.tapif('Attach', exact=True); s('22-attach'); back(); emu.tapif('More', exact=True); s('23-menu'); back()
-    sh('settings put system font_scale 1.0')
+def oldchat():
+    """The chat with the daughter, in the same large letters. After e2e:connect."""
+    def s(name):
+        time.sleep(1.5); shot('p-old-' + name); labels('old ' + name); print(f'OLD {name}:', words()[:30], flush=True)
+    sh('settings put system font_scale 2.0')
+    try:
+        home(A); s('20-list'); chat(); s('21-chat'); emu.tapif('Attach', exact=True); s('22-attach'); back(); emu.tapif('More', exact=True); s('23-menu'); back()
+        home(A); tap('Play', exact=True); s('24-play'); tap('Calls', exact=True); s('25-calls'); tap('Chats', exact=True); tap('You', exact=True); s('26-you')
+    finally: sh('settings put system font_scale 1.0')
 
 # ---------------------------------------------------------------- lying down and wide
 def wide():
