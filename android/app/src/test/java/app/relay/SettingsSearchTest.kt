@@ -2,6 +2,7 @@ package app.relay
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Relay
 import app.relay.core.Settings
 import app.relay.ui.Page
 import app.relay.ui.SettingsIndex
