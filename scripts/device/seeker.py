@@ -169,7 +169,7 @@ def group():
 
 # ---------------------------------------------------------------- mistakes
 def oops():
-    home(A); chat(); write('Message', 'this was for someone else'); tap('Send', exact=True); time.sleep(3); hide(); shot('p-oops-1-sent'); print('after sending:', words()[-14:])
+    home(A); emu.tapif('All', exact=True); chat(); write('Message', 'this was for someone else'); tap('Send', exact=True); time.sleep(3); hide(); shot('p-oops-1-sent'); print('after sending:', words()[-14:])
     n = find('this was for someone else'); b = n[3]; x, y = (b[0]+b[2])//2, (b[1]+b[3])//2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); shot('p-oops-2-menu'); labels('message menu'); print('menu:', words())
     if emu.tapif('Delete', exact=True):
         time.sleep(1); shot('p-oops-3-delete'); print(words()[-10:])
