@@ -176,7 +176,7 @@ class AtlasAppTest {
 
     private fun looks(name: String) {
         fun check(what: String) { drawn(); rule.shot("atlas-$name-$what"); val x = rule.stumbles() + rule.crooked(); assertTrue("$what: " + x.joinToString(), x.isEmpty()) }
-        open(); check("map"); val c = atlas.search("thanjavur").first(); go(Page.Atlas(AtlasSeed.Moment(c.year, c.lat, c.lon, c.id).text())); rule.see(c.text); check("card"); rule.tap("Close the card"); more("Side by side"); rule.see("Time wheel"); check("side")
+        open(); check("map"); val c = atlas.search("thanjavur").first(); go(Page.Atlas(AtlasSeed.Moment(c.year, c.lat, c.lon, c.id).text())); rule.see(c.text); check("card"); assertTrue("the year is read to its end", rule.uncut(AtlasTime.words(c.year))); rule.tap("Close the card"); more("Side by side"); rule.see("Time wheel"); check("side")
         go(Page.Atlas()); rule.tap("Search"); rule.see("LOOK FOR"); check("search"); go(Page.Atlas(AtlasSeed.Question(c.id, AtlasSeed.key(), 800).text(), b.id)); rule.see("I say"); check("guess")
     }
     @Test fun looksAsUsual() = looks("usual")

@@ -71,7 +71,7 @@ internal fun AtlasWheel(d: AtlasDesk, modifier: Modifier = Modifier, low: Boolea
         Row(m.padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (onSide != null) { IconBtn(R.drawable.ic_chevron_right, "The moment before", Modifier.rotate(180f)) { onSide(false) }
                 IconBtn(if (d.pace > 0) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (d.pace > 0) "Let the time stand" else "Let the time run") { if (d.pace > 0) d.rest() else { onHand(); d.run(1) } } }
-            Whole(AtlasTime.words(d.year), Type.number.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), Modifier.weight(1f).semantics { contentDescription = "The year: ${AtlasTime.words(d.year)}" })
+            Whole(AtlasTime.words(d.year), Type.number.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), Modifier.weight(1f).semantics { contentDescription = "The year: ${AtlasTime.words(d.year)}" }, least = 0.3f)
             if (onSide != null) { IconBtn(R.drawable.ic_speed, if (d.pace == 0) "Let the time run fast" else "Another pace, now ${d.pace} of 3") { onHand(); d.run(if (d.pace == 0) 2 else d.pace % 3 + 1) }
                 IconBtn(R.drawable.ic_chevron_right, "The next moment") { onSide(true) } }
         }
@@ -108,6 +108,6 @@ internal fun AtlasWheel(d: AtlasDesk, modifier: Modifier = Modifier, low: Boolea
             }
         }
     }
-    if (low) Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { year(Modifier.weight(0.34f)); spool(Modifier.weight(0.66f)) }
+    if (low) Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { year(Modifier.weight(0.44f)); spool(Modifier.weight(0.56f)) }
     else Column(modifier.fillMaxWidth()) { year(Modifier.fillMaxWidth()); spool(Modifier.fillMaxWidth()) }
 }

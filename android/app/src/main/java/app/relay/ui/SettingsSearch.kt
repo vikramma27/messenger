@@ -44,7 +44,7 @@ internal object SettingsIndex {
             SettingAt("Gravity", "Worlds", R.drawable.ic_blur_on, Page.Gravity(), "planets sun space stars solar"),
             SettingAt("Small garden", "Worlds", R.drawable.ic_mood, Page.Garden(), "plant tree flowers zen calm"),
             SettingAt("Shapes of sound", "Worlds", R.drawable.ic_music_note, Page.Shapes(), "music visual song")
-        ) + app.relay.games.gameKinds.map { SettingAt(app.relay.games.gameName(it), "Games", R.drawable.ic_game, Page.NewGame(it), app.relay.games.inShort(it) + " " + (GAMES_SAID[it] ?: "") + " play") }
+        ) + app.relay.games.gameKinds.map { SettingAt(gameName(it), "Games", R.drawable.ic_game, Page.NewGame(it), app.relay.games.inShort(it) + " " + (GAMES_SAID[it] ?: "") + " play") }
     /** Nothing tells that there is a hidden vault. */
     private val vault = SettingAt("Vault", "", R.drawable.ic_key, Page.Vault, "private hidden safe pin photos documents")
 

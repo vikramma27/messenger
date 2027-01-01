@@ -242,7 +242,7 @@ private fun LeafRow(f: DayLeaf, thing: String, named: Boolean, first: Boolean, t
             if (m.body.isNotBlank()) SayLinked(m.body, Type.body, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp), c.text)
             Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Say(listOfNotNull(by, if (m.state == SendState.FAILED) "Not sent. Open the chat to try again" else if (busy) "On its way" else null).joinToString(" · "), Type.caption, Modifier.weight(1f), if (m.state == SendState.FAILED) c.danger else c.text2)
-                Menu(listOf(MenuItem("Show in the chat", R.drawable.ic_chat_bubble) { nav.talk(m.chat, m.guid) }, MenuItem("Delete", R.drawable.ic_delete, true, onAway)), tint = c.text3)
+                Menu(listOf(MenuItem("Show in the chat", R.drawable.ic_chat_bubble) { nav.talk(m.chat, m.guid) }, MenuItem("Delete", R.drawable.ic_delete, true, onClick = onAway)), tint = c.text3)
             }
         }
     }
