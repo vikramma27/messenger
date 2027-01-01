@@ -15,6 +15,7 @@ import app.relay.core.Atlas
 import app.relay.core.AtlasGuesses
 import app.relay.core.AtlasSeed
 import app.relay.core.AtlasTime
+import app.relay.core.AtlasTrail
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.WorldCard
@@ -77,12 +78,32 @@ class AtlasAppTest {
         open(); rule.tap("Let the time run"); rule.holds("it runs") { "The map of 1010" !in rule.words() && "Let the time stand" in rule.words() }; rule.tap("Another pace"); rule.see("now 2 of 3"); rule.shot("atlas-20-runs")
         turnTo(1500); rule.see("Let the time run"); rule.see("The map of 1500"); turnTo(3000); rule.tap("Let the time run fast"); rule.holds("from today it begins again") { "BC" in rule.words() }; rule.tap("Let the time stand"); rule.see("Let the time run")
     }
+    private fun trail() = rule.work { AtlasTrail.read(e) }
+    private fun finds() = rule.work { AtlasStore.finds(app) }
+    private fun more(what: String) { rule.tap("More"); rule.tap(what) }
+    @Test fun aFindIsOpenedKeptAndLeadsToWhatLiesAround() {
+        val f = finds(); open(); rule.tap("Search"); rule.write("Search the atlas", "lighthouse"); val i = f.search("lighthouse", 20).first(); rule.see("FINDS"); rule.tap(f.title(i)); rule.see("From an open collection, not checked by us"); drawn(); rule.shot("atlas-30-find")
+        rule.holds("it is in the travels") { f.id(i) in trail().finds }; rule.tap("Around here"); rule.see("moments"); rule.shot("atlas-31-around"); rule.tap("150 km"); rule.tap("Only new ones"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.tap("Close the find"); rule.gone("Close the find")
+    }
+    @Test fun myTownIsChosenAndKept() {
+        open(); rule.tap("Near you"); rule.see("Which town is yours?"); rule.write("Town", "zzzz"); rule.see("This town is not in the list"); rule.write("Town", "Madurai"); rule.tap("Madurai"); rule.see("Around Madurai"); rule.shot("atlas-32-town"); rule.holds("kept") { trail().town?.name == "Madurai" }
+        rule.see("Another town"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.gone("Around Madurai"); rule.tap("Near you"); rule.see("Around Madurai")
+    }
+    @Test fun whatWasOpenedIsWovenAndCanBeEmptied() {
+        open(); more("Something new"); rule.see("Checked against"); val n = trail().cards; rule.holds("one card") { trail().cards.size == 1 }; more("Your travels"); rule.see("1 of ${atlas.cards.size} cards"); rule.shot("atlas-33-travels")
+        rule.tap("Something I have not seen"); rule.holds("another one") { trail().cards.size == 2 }; assertTrue(trail().cards.containsAll(n)); more("Your travels"); rule.tap("Empty the cloth"); rule.see("Empty the cloth?"); rule.tap("Empty"); rule.holds("empty") { trail().cards.isEmpty() }
+    }
+    @Test fun fromFarAwayTheMapIsABall() {
+        open(); rule.tap("More"); rule.tap("The whole earth"); drawn(); drawn(); rule.shot("atlas-23-ball"); turnTo(150); drawn(); rule.shot("atlas-24-rome"); map().performTouchInput { swipe(center, center - Offset(250f, 0f)) }; drawn(); rule.shot("atlas-25-turned"); rule.see("The map of AD 150")
+        map().performTouchInput { pinch(center - Offset(100f, 0f), center - Offset(140f, 0f), center + Offset(100f, 0f), center + Offset(140f, 0f)) }; drawn(); rule.shot("atlas-26-unrolls"); rule.tap("More"); rule.tap("Card of the day"); rule.see("Checked against"); drawn(); rule.shot("atlas-27-down")
+    }
     @Test fun meanwhileLeadsToAnotherPlace() {
         val c = atlas.cards.first { it.year > 900 && atlas.meanwhile(it).size > 2 }; open(AtlasSeed.Moment(c.year, c.lat, c.lon, c.id).text()); rule.see("Meanwhile"); rule.shot("atlas-21-meanwhile"); val n = atlas.meanwhile(c).first(); rule.tap(n.title); rule.see(n.text)
     }
     @Test fun theWorldsAreFoundWithoutSearching() {
         rule.tap("Play"); rule.see("WORLDS TO EXPLORE"); rule.see("Today:"); drawn(); rule.shot("atlas-22-doors"); assertEquals(emptyList<String>(), rule.stumbles())
-        for ((name, sign) in listOf("Gravity" to "Where you left off", "Small garden" to "BEGIN A NEW ONE", "Atlas of history" to "Time wheel")) { rule.runOnUiThread { rule.activity.nav!!.home() }; rule.waitForIdle(); rule.tap("Play"); rule.tap(name); rule.see(sign) }
+        for ((name, sign) in listOf("Gravity" to "Our sun and its planets", "Small garden" to "BEGIN A NEW ONE", "Atlas of history" to "Time wheel")) { rule.runOnUiThread { rule.activity.nav!!.home() }; rule.waitForIdle(); rule.tap("Play"); rule.tap(name); rule.see(sign) }
         go(Page.Settings("")); rule.tap("Worlds"); rule.see("Atlas of history")
     }
     @Test fun theMapIsDraggedAndPinched() {

@@ -115,15 +115,24 @@ private fun AtlasOpen(k: AtlasKept, seed: AtlasSeed?, sent: Boolean, chat: Strin
     } } }
     val still = Ui.still; val shown = d.chosen; LaunchedEffect(shown, d.covered, d.aside, still) { if (still && shown != null && (d.covered > 0f || d.aside > 0f)) d.fly(shown.year, shown.x, shown.y) } // without a flight the height of the card is known only now
     fun side(later: Boolean) { val c = k.atlas.beside(d.year, d.chosen, later); if (c != null) d.show(c) else a.say(if (later) "This is the last moment in the atlas." else "This is the first moment in the atlas.") }
-    BackHandler(way != AtlasMode.MAP || d.chosen != null) { if (d.chosen != null && way == AtlasMode.MAP) d.chosen = null else { way = AtlasMode.MAP; round.leave() } }
+    var journeys by rememberSaveable { mutableStateOf(false) }; var travels by rememberSaveable { mutableStateOf(false) }; var near by rememberSaveable { mutableStateOf(false) }; var around by rememberSaveable { mutableStateOf(-1) }
+    AtlasMemory(d)
+    fun fresh() { val t = d.trail; val left = k.atlas.cards.filter { it.id !in t.cards }; if (left.isNotEmpty()) d.show(left.random()) else d.finds?.let { f -> (0 until f.size).filter { f.id(it) !in t.finds }.maxByOrNull { f.known(it) }?.let(d::show) } }
+    BackHandler(d.journey != null || d.find >= 0) { if (d.journey != null) d.journey = null else d.find = -1 }
+    BackHandler(d.journey == null && d.find < 0 && (way != AtlasMode.MAP || d.chosen != null)) { if (d.chosen != null && way == AtlasMode.MAP) d.chosen = null else { way = AtlasMode.MAP; round.leave() } }
     Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
         TopBar(when (way) { AtlasMode.SIDE -> "Side by side"; AtlasMode.GUESS -> "Guess the year"; else -> "Atlas" }, { if (way == AtlasMode.MAP) nav.back() else { way = AtlasMode.MAP; round.leave() } }, soft = false) {
             if (way == AtlasMode.MAP) {
                 IconBtn(R.drawable.ic_search, "Search") { searching = true }
-                IconBtn(R.drawable.ic_swap_horiz, "Side by side") { d.chosen = null; way = AtlasMode.SIDE }
+                if (k.atlas.journeys.isNotEmpty()) IconBtn(R.drawable.ic_navigation, "Journeys") { journeys = true }
+                IconBtn(R.drawable.ic_my_location, "Near you") { near = true }
                 Menu(listOfNotNull(
+                    MenuItem("Side by side", R.drawable.ic_swap_horiz) { d.chosen = null; d.find = -1; d.journey = null; way = AtlasMode.SIDE },
+                    MenuItem("Something new", R.drawable.ic_casino) { d.journey = null; fresh() },
+                    MenuItem("Your travels", R.drawable.ic_auto_stories) { travels = true },
                     day?.let { MenuItem("Card of the day", R.drawable.ic_event) { d.show(it) } },
-                    MenuItem("Guess the year", R.drawable.ic_help) { d.chosen = null; round.next(); way = AtlasMode.GUESS },
+                    MenuItem("Guess the year", R.drawable.ic_help) { d.chosen = null; d.find = -1; d.journey = null; round.next(); way = AtlasMode.GUESS },
+                    MenuItem("The whole earth", R.drawable.ic_language) { d.chosen = null; d.find = -1; d.globe() },
                     MenuItem("Send this moment", R.drawable.ic_share) { sending = true },
                     MenuItem("About this atlas", R.drawable.ic_info) { about = true },
                 ))
@@ -132,22 +141,41 @@ private fun AtlasOpen(k: AtlasKept, seed: AtlasSeed?, sent: Boolean, chat: Strin
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val lying = maxWidth > maxHeight * 1.25f && maxWidth > 560.dp; val most = maxHeight * if (lying) 1f else if (maxHeight < 420.dp) 0.84f else 0.62f; val rim = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.toPx() }
             if (way == AtlasMode.SIDE) AtlasSide(d, onMap = { way = AtlasMode.MAP; d.show(it) }) else {
-                AtlasMapView(d, Modifier.fillMaxSize(), way == AtlasMode.GUESS && !round.open, round.card.takeIf { way == AtlasMode.GUESS }, onMany = { many = it }) { d.chosen = null }
-                if (way == AtlasMode.MAP && d.chosen == null && day != null && maxHeight > 260.dp) AtlasSlip(day, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(12.dp)) { d.show(day) }
+                AtlasMapView(d, Modifier.fillMaxSize(), way == AtlasMode.GUESS && !round.open, round.card.takeIf { way == AtlasMode.GUESS }, onMany = { many = it }) { d.chosen = null; d.find = -1 }
+                if (way == AtlasMode.MAP && d.chosen == null && d.find < 0 && d.journey == null && day != null && maxHeight > 260.dp) AtlasSlip(day, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(12.dp)) { d.show(day) }
                 val panel = Modifier.align(if (lying) Alignment.CenterEnd else Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(10.dp).widthIn(max = if (lying) 380.dp else 560.dp).heightIn(max = most)
                     .onSizeChanged { d.covered = if (lying) 0f else it.height + rim; d.aside = if (lying) it.width + rim else 0f }
                 val c = d.chosen
-                if (way == AtlasMode.GUESS) AtlasGuess(d, round, chat, panel, onNext = { d.chosen = null; round.next() }) else if (c != null) AtlasPanel(c, panel, { d.chosen = null }, { sending = true }, k.atlas) { d.show(it) } else LaunchedEffect(Unit) { d.covered = 0f; d.aside = 0f }
+                if (way == AtlasMode.GUESS) AtlasGuess(d, round, chat, panel, onNext = { d.chosen = null; round.next() }) else if (d.journey != null) AtlasJourneyPanel(d, d.journey!!, d.halt.coerceIn(0, d.journey!!.stops.size - 1), panel, { d.halt = it }) { d.journey = null }
+                else if (d.find >= 0) AtlasFindPanel(d, d.find, panel, { around = d.find }) { d.find = -1 } else if (c != null) AtlasPanel(c, panel, { d.chosen = null }, { sending = true }, k.atlas) { d.show(it) } else LaunchedEffect(Unit) { d.covered = 0f; d.aside = 0f }
             }
         }
-        AtlasWheel(d, Modifier.navigationBarsPadding(), low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480, onHand = { if (way == AtlasMode.MAP) d.chosen = null }, onSide = if (way == AtlasMode.GUESS && !round.open) null else { later -> side(later) })
+        AtlasWheel(d, Modifier.navigationBarsPadding(), low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480, onHand = { if (way == AtlasMode.MAP) { d.chosen = null; d.find = -1; d.journey = null } }, onSide = if (way == AtlasMode.GUESS && !round.open) null else { later -> side(later) })
     }
-    if (searching) AtlasSearch(k.atlas, { searching = false }) { searching = false; d.show(it) }
+    if (searching) AtlasSearch(k.atlas, d.finds, { searching = false; d.show(it) }, { searching = false }) { searching = false; d.show(it) }
+    if (journeys) AtlasJourneys(d, { journeys = false }) { j, at -> journeys = false; d.journey = j; d.halt = at }
+    if (travels) AtlasTravels(d, { travels = false }, { d.trail = app.relay.core.AtlasTrail(home = d.trail.home) }) { travels = false; d.journey = null; fresh() }
+    if (near) d.trail.town.let { t -> AtlasAround(d, t?.name, t?.lat?.toFloat() ?: 0f, t?.lon?.toFloat() ?: 0f, { d.trail = d.trail.copy(home = "${it.name}|${it.lat}|${it.lon}") }) { near = false } }
+    d.finds?.let { f -> if (around >= 0) AtlasAround(d, f.title(around), f.lat[around], f.lon[around], null) { around = -1 } }
     if (about) AtlasAbout(k.atlas) { about = false }
     many?.let { all -> Sheet({ many = null }) { Say("At this place, around ${AtlasTime.words(d.year)}", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)); all.forEach { c -> AtlasRow(c) { many = null; d.show(c) } } } }
     if (sending) { val c = d.chosen; val year = c?.year ?: d.year
         SendWorld(WorldCard(WorldCard.ATLAS, (c?.title ?: "The world in ${AtlasTime.words(year)}").take(WorldCard.TITLE), AtlasSeed.Moment(year, c?.lat ?: AtlasMap.lat(d.y).coerceIn(-90f, 90f), c?.lon ?: d.x, c?.id).text()),
             if (c != null) "${c.title} (${c.date}, ${c.place}). ${c.text}" else "A look at the map of the world in ${AtlasTime.words(year)}, in the atlas of history.") { sending = false } }
+}
+
+/** Reads the finds and what this person has opened, and keeps every step of the travels. */
+@Composable
+private fun AtlasMemory(d: AtlasDesk) {
+    val e = LocalActs.current.engine; val c = LocalContext.current
+    LaunchedEffect(d) {
+        val old = app.relay.core.AtlasTrail.read(e); val now = d.trail; d.trail = old.copy(cards = old.cards + now.cards, finds = old.finds + now.finds)
+        d.onRead = { k, i -> val t = d.trail; if (k != null && k.id !in t.cards) d.trail = t.copy(cards = t.cards + k.id) else if (i >= 0) d.finds?.id(i)?.let { n -> if (n !in t.finds) d.trail = t.copy(finds = t.finds + n) } }
+        d.chosen?.let { d.onRead(it, -1) }
+        d.finds = runCatching { AtlasStore.finds(c) }.getOrNull()
+        androidx.compose.runtime.snapshotFlow { d.trail }.collect { app.relay.core.AtlasTrail.keep(e, it) }
+    }
+    LaunchedEffect(d) { androidx.compose.runtime.snapshotFlow { d.journey?.id to d.halt }.collect { (j, at) -> if (j != null && (d.trail.journeys[j] ?: -1) < at) d.trail = d.trail.copy(journeys = d.trail.journeys + (j to at)) } }
 }
 
 /** The card of the day, as a slip pinned to the map. */
@@ -185,7 +213,7 @@ internal fun AtlasPanel(c: AtlasCard, modifier: Modifier, onClose: () -> Unit, o
 
 /** Another moment that belongs to this one, as one line. */
 @Composable
-private fun AtlasNear(c: AtlasCard, note: String, onOpen: () -> Unit) =
+internal fun AtlasNear(c: AtlasCard, note: String, onOpen: () -> Unit) =
     Row(Modifier.fillMaxWidth().clip(Shape.s).background(Ui.c.bg).clickable(onClickLabel = "Go there", onClick = onOpen).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         AtlasKnot(c.kind, 22); Column(Modifier.weight(1f)) { Say(c.title, Type.label); Say("$note · ${c.date}", Type.caption, color = Ui.c.text2) }
     }
@@ -200,18 +228,18 @@ internal fun AtlasSources(c: AtlasCard) {
 }
 
 @Composable
-internal fun AtlasRow(c: AtlasCard, onOpen: () -> Unit) = Item(c.title, "${c.date} · ${c.place}", front = { AtlasKnot(c.kind, 24) }, onClick = onOpen)
+internal fun AtlasRow(c: AtlasCard, read: Boolean = false, onOpen: () -> Unit) = Item(c.title, "${c.date} · ${c.place}" + if (read) " · read" else "", front = { AtlasKnot(c.kind, 24) }, onClick = onOpen)
 
 @Composable
-private fun AtlasSearch(all: Atlas, onClose: () -> Unit, onPick: (AtlasCard) -> Unit) = Sheet(onClose) {
-    var q by rememberSaveable { mutableStateOf("") }; val found = remember(q) { all.search(q) }; val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+private fun AtlasSearch(all: Atlas, finds: app.relay.core.AtlasFinds?, onFind: (Int) -> Unit, onClose: () -> Unit, onPick: (AtlasCard) -> Unit) = Sheet(onClose) {
+    var q by rememberSaveable { mutableStateOf("") }; val found = remember(q) { all.search(q) }; val lights = remember(q, finds) { finds?.search(q, 20).orEmpty() }; val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(Modifier.padding(horizontal = 16.dp)) { Field(q, { q = it.take(60) }, "Search the atlas", hint = "A word, a place or a year", focus = focus) }
     if (q.isBlank()) {
         Section("Look for")
         androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { listOf("Thanjavur", "Madurai", "Chola", "paper", "queen", "Baghdad", "stars", "79 AD").forEach { w -> Chip(w) { q = w } } }
-    } else if (found.isEmpty()) Say("Nothing in the atlas has this. Try another word, a town or a year such as 1010 or 300 BC.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
-    else found.forEach { c -> AtlasRow(c) { onPick(c) } }
+    } else if (found.isEmpty() && lights.isEmpty()) Say("Nothing in the atlas has this. Try another word, a town or a year such as 1010 or 300 BC.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
+    else { found.forEach { c -> AtlasRow(c) { onPick(c) } }; if (lights.isNotEmpty()) { Section("Finds"); lights.forEach { i -> AtlasFindRow(finds!!, i, false) { onFind(i) } } } }
 }
 
 @Composable
@@ -222,7 +250,8 @@ private fun AtlasAbout(all: Atlas, onClose: () -> Unit) = Sheet(onClose) {
         Say("No borders of today's states are drawn, and no realm after 1949.", Type.body)
         Say("The ways of trade are laid roughly too. They show from where to where, not each bay and pass.", Type.body)
         Say("There are ${all.cards.size} cards. The texts are our own. The date of each was looked up in two works that are named on the card. “About” means that the year is not known exactly, “perhaps about” that scholars disagree.", Type.body)
-        Say("A few hundred cards cannot hold the history of the world, and what is chosen is a choice. India and the Tamil land have more than their share, because this is where the atlas began.", Type.body)
+        Say("The small lights are finds from Wikidata, an open collection that anybody may use (CC0). There are more than fifteen thousand. We have not checked them, and some dates or places may be wrong.", Type.body)
+        Say("What is told cannot hold the history of the world, and what is chosen is a choice. India and the Tamil land have more than their share, because this is where the atlas began.", Type.body)
         Say("Land, lakes and rivers as they are today: Natural Earth, public domain. Everything lies on this phone and works without the internet.", Type.body)
         Line(); Section("The knots", side = 0.dp)
         Atlas.KINDS.forEach { (k, name) -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { AtlasKnot(k, 22); Say(name, Type.body) } }

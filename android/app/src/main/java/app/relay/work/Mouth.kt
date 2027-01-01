@@ -39,14 +39,14 @@ interface Mouth {
 }
 
 /** The voice that Android has on this phone. Only one that speaks without the internet is taken: what somebody wrote for a morning is not sent to anybody to be read out. */
-class PhoneMouth(private val c: Context) : Mouth {
+class PhoneMouth(private val c: Context, private val usage: Int = AudioAttributes.USAGE_ALARM) : Mouth {
     private var engine: TextToSpeech? = null
 
     override suspend fun say(text: String) {
         if (c.getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL) return // somebody is on the phone
         try {
             val t = open() ?: return
-            t.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            t.setAudioAttributes(AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             for (part in parts(text)) {
                 val best = voice(t, part.second) ?: continue
                 t.voice = best
@@ -87,7 +87,7 @@ class PhoneMouth(private val c: Context) : Mouth {
         val done = CompletableDeferred<Unit>(); val p = MediaPlayer(); tape = p
         try {
             withContext(Dispatchers.IO) {
-                p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                p.setAudioAttributes(AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 p.setDataSource(open()); p.setOnCompletionListener { done.complete(Unit) }; p.setOnErrorListener { _, _, _ -> done.complete(Unit); true }; p.prepare(); p.start()
             }
             withTimeoutOrNull(millis + 3_000) { done.await() }

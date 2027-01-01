@@ -57,6 +57,14 @@ internal object AtlasStore {
     /** The whole earth, small: for the first moment, for what lies outside the sharp picture, and for the cards in a chat. */
     suspend fun world(c: Context, p: Palette): AtlasSea { val k = get(c); return one.withLock { worlds[p.dark] ?: withContext(Dispatchers.Default) { AtlasSea.draw(k.lines, AtlasMap.WEST, AtlasMap.NORTH, 360f, AtlasMap.SOUTH - AtlasMap.NORTH, 3.2f, 1f, p) }.also { worlds[p.dark] = it } } }
 
+    @Volatile private var lights: app.relay.core.AtlasFinds? = null
+    /** The finds, read when the atlas is opened for the first time: about a tenth of a second and three megabytes. */
+    suspend fun finds(c: Context): app.relay.core.AtlasFinds = lights ?: one.withLock { lights ?: withContext(Dispatchers.Default) { app.relay.core.AtlasFinds.read(c.assets.open("atlas/finds.bin").use { it.readBytes() }) }.also { lights = it } }
+
+    private val cut = HashMap<Boolean, AtlasPieces>()
+    /** The same sea, finer and in pieces, for the ball. */
+    suspend fun pieces(c: Context, p: Palette): AtlasPieces { val k = get(c); return one.withLock { cut[p.dark] ?: withContext(Dispatchers.Default) { AtlasPieces(AtlasSea.draw(k.lines, AtlasMap.WEST, AtlasMap.NORTH, 360f, AtlasMap.SOUTH - AtlasMap.NORTH, 5.6f, 1.6f, p)) }.also { cut.clear(); cut[p.dark] = it } } }
+
     private fun load(c: Context): AtlasKept {
         fun words(n: String) = c.assets.open("atlas/$n.txt").use { it.readBytes().decodeToString() }
         val there = c.assets.list("atlas").orEmpty(); fun maybe(n: String) = if ("$n.txt" in there) words(n) else ""

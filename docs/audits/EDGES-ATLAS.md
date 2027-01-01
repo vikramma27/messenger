@@ -43,3 +43,9 @@ A map of the world that goes with a wheel of time, cards with the works they wer
 | Nothing is told of other lands at that time | no empty heading | `AtlasTest.meanwhileIsElsewhereAndAtTheSameTime` |
 | A journey names a card that this version does not have | that halt is left out, and fewer than three are no journey | `AtlasTest.aJourneyIsReadAndWhatIsNotHereIsLeftOut` |
 | Somebody looks for the worlds without knowing where they are | they stand on the page for playing, and in the settings | `AtlasAppTest.theWorldsAreFoundWithoutSearching` |
+| Somebody goes so far away that the flat map ends | it rolls up into a ball in the night sky, and has no edge to the east or west | `AtlasAppTest.fromFarAwayTheMapIsABall`, `AtlasBallTest.acrossTheDateLineItIsNear` |
+| A place lies on the other side of the ball | neither its knot nor its way is drawn or can be touched | `AtlasBallTest.nothingStandsOutsideTheBallAndWhatIsBehindIsNotSeen` |
+| The packed file of finds is damaged | it is refused as a whole, and the atlas opens without its lights | `AtlasTest.aBrokenFileIsRefused` |
+| A town that is not in the list, or none chosen yet | it is asked for, and said that a larger one nearby can be taken | `AtlasAppTest.myTownIsChosenAndKept` |
+| Somebody wants to begin anew | the cloth is emptied after a question, and the town stays | `AtlasAppTest.whatWasOpenedIsWovenAndCanBeEmptied` |
+| A find is not as sure as a card | it says that it comes from an open collection and was not checked | `AtlasAppTest.aFindIsOpenedKeptAndLeadsToWhatLiesAround` |

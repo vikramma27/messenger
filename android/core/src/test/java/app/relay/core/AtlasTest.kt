@@ -51,6 +51,18 @@ class AtlasTest {
         assertEquals(listOf("one"), a.journeys.map { it.id }); assertEquals(listOf("a", "c", "d"), a.journeys[0].stops.map { it.told }); assertEquals(7, a.journeys[0].dye)
         assertEquals("two years are too few", listOf(two[1]), a.aliveWith(two[0]).map { it.id }); assertEquals(listOf(two[2], two[0]), a.aliveWith(two[1]).map { it.id }); assertTrue(a.aliveWith("nobody").isEmpty())
     }
+    private val finds by lazy { AtlasFinds.read(listOf("../app", "app", "android/app").map { File("$it/src/main/assets/atlas/finds.bin") }.first { it.exists() }.readBytes()) }
+    @Test fun theFindsAreWholeAndInTheirOrder() {
+        assertTrue("${finds.size}", finds.size > 15_000)
+        for (i in 0 until finds.size) { val t = finds.title(i); assertTrue("$i $t", t.length in 3..60 && '\n' !in t && '\t' !in t && finds.about(i).length <= 111 && finds.year(i) in -3000..1949 && finds.year(i) != 0 && finds.kind(i) in Atlas.KINDS && finds.lat[i] in -58f..83.5f && finds.lon[i] in -180f..180f && finds.date(i).isNotEmpty()); if (i > 0) assertTrue(finds.year(i) >= finds.year(i - 1)) }
+        assertEquals(finds.size, (0 until finds.size).map { finds.id(it) }.distinct().size); val at = finds.at[9_000]; val k = finds.from(at); assertTrue(finds.at[k] == at && finds.at[k - 1] < at)
+    }
+    @Test fun aCenturyIsSaidAsPeopleSayIt() { assertEquals("14th century", AtlasFinds.century(1400)); assertEquals("1st century", AtlasFinds.century(1)); assertEquals("6th century BC", AtlasFinds.century(-501)); assertEquals("11th century", AtlasFinds.century(1001)); assertEquals("3rd century BC", AtlasFinds.century(-300)) }
+    @Test fun aroundATownLiesWhatIsNear() { val near = finds.near(9.9f, 78.1f, 60f); assertTrue("${near.size}", near.size > 5); assertTrue(near.all { kotlin.math.abs(finds.lat[it] - 9.9f) < 0.55f }); assertTrue(finds.search("madurai").isNotEmpty()); assertTrue("a year is for the cards", finds.search("1010").isEmpty()) }
+    @Test fun aBrokenFileIsRefused() { for (b in listOf(ByteArray(0), ByteArray(40), "FND1".toByteArray() + byteArrayOf(0, 0, 9, 0) + ByteArray(30))) assertTrue(runCatching { AtlasFinds.read(b) }.isFailure) }
+    @Test fun theTravelsAreWrittenAndRead() {
+        val t = AtlasTrail(setOf("a", "b"), setOf(3, 5), mapOf("way" to 4), "Madurai|9.9|78.1"); val u = AtlasTrail.of(t.text()); assertEquals(t, u); assertEquals("Madurai", u.town?.name); assertEquals(AtlasTrail(), AtlasTrail.of(null)); assertEquals(AtlasTrail(), AtlasTrail.of(AtlasTrail().text())); assertEquals(null, AtlasTrail.of("x\ny\nz\nnowhere").town)
+    }
     @Test fun everyCardHasItsDay() {
         val n = atlas.cards.size; val day = LocalDate.ofEpochDay(20_818L / n * n); assertEquals("each once before one comes again", n, (0L until n).map { atlas.ofDay(day.plusDays(it))!!.id }.toSet().size)
         assertEquals("the same on every phone", atlas.ofDay(day)!!.id, atlas.ofDay(day)!!.id); assertNull(Atlas(emptyList(), emptyList(), emptyList()).ofDay(day)); assertNotNull("before 1970", atlas.ofDay(LocalDate.of(1960, 1, 1)))
