@@ -39,6 +39,7 @@ PAGES = {
     "countdown": ["worlds/Thread.kt", "worlds/ThreadForm.kt"],
     "sky": ["worlds/Gravity.kt", "worlds/GravityStage.kt"],
     "atlas": ["worlds/Atlas.kt", "worlds/AtlasWheel.kt"],
+    "earth": ["worlds/AtlasGlobe.kt", "worlds/AtlasWheel.kt"],
 }
 
 

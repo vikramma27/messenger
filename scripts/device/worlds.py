@@ -64,4 +64,4 @@ def site():
     for x in (240, 640, 860): swipe(x, 900 + x // 4, x + 150, 1230, 900); time.sleep(3)
     album.tidy_bar(); time.sleep(5); shot('worlds-1-shown'); world('Atlas of history')
     for _ in range(3): tap('The next moment'); time.sleep(2)
-    album.tidy_bar(); time.sleep(3); shot('worlds-3-shown'); thread_(); album.tidy_bar(); time.sleep(9); shot('worlds-5-started')
+    album.tidy_bar(); time.sleep(3); shot('worlds-3-shown'); tapif('Close the card', exact=True); tap('More', exact=True); time.sleep(.8); tap('The whole earth'); time.sleep(4); album.tidy_bar(); time.sleep(2); shot('worlds-3-earth'); thread_(); album.tidy_bar(); time.sleep(9); shot('worlds-5-started')

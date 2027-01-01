@@ -67,8 +67,8 @@ internal object News {
     const val FRESH = 2
 
     val things = listOf(
-        Thing("The atlas of history, much larger", "An earth that turns in the night, with more than fifteen thousand places to touch. Let time run, follow a journey from halt to halt, see what happened near your town, and play five questions. What you have not read yet comes first.", Scene.WEB, "Open the atlas") { it.go(Page.Atlas()) },
-        Thing("Search in the settings", "Write what you are looking for in your own words, such as blue ticks, fingerprint or ringtone.", Scene.LETTERS, "Open the settings") { it.go(Page.Settings("")) },
+        Thing("The atlas of history, much larger", "An earth that turns in the night, with more than fifteen thousand places to touch. Let time run, follow one of fourteen journeys from halt to halt, see what happened near your town, and play five questions. What you have not read yet comes first.", Scene.WEB, "Open the atlas") { it.go(Page.Atlas()) },
+        Thing("Search in the settings", "Write what you are looking for in your own words, such as blue ticks, fingerprint or ringtone. The search above your chats finds these too, and the games and worlds.", Scene.LETTERS, "Open the settings") { it.go(Page.Settings("")) },
         Thing("Shapes of sound", "Hold a voice message or a song and see it as rings, hills, sparks, cloth, bells or a knot. The microphone can show the room as well. A finger stirs the picture, and up to thirty seconds become a video.", Scene.LOUD, "Look at it") { it.go(Page.Shapes()) },
         Thing("Countdowns", "A cord with a knot for each day until a birthday, a trip or an exam. Tie in words, a picture, your voice or a question. On its day a knot is drawn open. In a chat: Attach, then Countdown.", Scene.SPARK, "Open your chats") { it.home() },
         Thing("A small garden under glass", "Plants, grazers and hunters that live by themselves, have young and change over generations. Let it rain, bring warmth or wind, follow one animal through its life, and send the garden to somebody who then grows the same.", Scene.DAWN, "Open the garden") { it.go(Page.Garden()) },
