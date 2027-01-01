@@ -41,7 +41,7 @@ def far():
     drawn(A, 'a journey'); tap('End the journey'); time.sleep(1); tap('Near you', exact=True); time.sleep(1.5); shot('far-4-which'); write('A town or a country', 'Madurai'); hide(); time.sleep(1); tap('Madurai'); time.sleep(2); shot('far-4-near'); back(); time.sleep(1)
     menu('Something new'); time.sleep(3); shot('far-5-new'); menu('Your travels'); shot('far-5-travels'); back(); time.sleep(1); menu('Five questions'); time.sleep(2); shot('far-6-five'); tap('End the questions'); time.sleep(1)
     tap('Search', exact=True); time.sleep(1); write('A word, a place or a year', 'lighthouse'); hide(); time.sleep(1.5); shot('far-7-search')
-    sh('am start -a android.intent.action.VIEW -d open:atlas -n ' + A + '/app.relay.MainActivity', ok=False); time.sleep(3); see('Time wheel'); shot('far-8-from-outside')
+    back(); time.sleep(1); home(A); sh('am start -a android.intent.action.VIEW -d open:atlas -n ' + A + '/app.relay.MainActivity', ok=False); time.sleep(3); see('Time wheel'); shot('far-8-from-outside')
 def shapes():
     """A voice message becomes shapes, and the shapes become a real video, made by the encoder of the phone."""
     sh(f'pm grant {A} android.permission.RECORD_AUDIO'); home(A); tap('Contact', exact=True); b = see('Record a voice message')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 7000'); time.sleep(4); shot('worlds-4-voice')

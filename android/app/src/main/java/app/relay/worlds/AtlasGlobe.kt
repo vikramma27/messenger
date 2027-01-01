@@ -104,7 +104,7 @@ internal fun DrawScope.night(b: AtlasBall, lon: Float, dp: Float) {
         drawCircle(c, (0.5f + 0.9f * deep) * dp, Offset(x, ((i * 104729) % 997) / 997f * size.height), alpha = a * (0.22f + 0.6f * deep * deep))
     }
     val far = b.r * 1.16f; val mid = Offset(size.width / 2, size.height / 2)
-    if (far > 1f) drawCircle(Brush.radialGradient(0.80f to Night.dyes[4].solid.copy(alpha = 0.55f), 0.90f to Night.dyes[4].solid.copy(alpha = 0.18f), 1f to Color.Transparent, center = mid, radius = far), far, mid, alpha = a)
+    if (far > 1f) drawCircle(Brush.radialGradient(0.80f to Night.dyes[4].solid.copy(alpha = 0.55f), 0.90f to Night.dyes[4].solid.copy(alpha = 0.18f), 0.97f to Color.Transparent, 1f to Color.Transparent, center = mid, radius = far), far * 0.98f, mid, alpha = a) // the circle ends where nothing of the light is left: at its very edge some phones draw the first colour again
 }
 private const val STARS = 150
 
