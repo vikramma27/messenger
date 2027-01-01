@@ -209,7 +209,7 @@ class SmallWindowTest {
         rule.waitForIdle()
         assertNull("the person is seen once, on the call page", rule.activity.cover)
         assertTrue("the call page is still looked at", calls.watched)
-        assertFalse("the table is not in sight", atTheTable())
+        until("the table is not in sight") { !atTheTable() } // the service has to hear of it first
     }
 
     /** As on the call page: without a picture of somebody else there is nothing to show over other apps. */
