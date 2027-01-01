@@ -1,0 +1,92 @@
+# @id|title|what it is|dye, then the halts: card|what is told there
+@ocean|Over the widest ocean|How people in canoes found every island of the Pacific, by stars, swell and birds.|1
+marianas|Stand on a beach and look at empty water. That is where this story starts. Some time before 1400 BC a canoe went out there and did not turn back, and it found land where no one had ever lived.
+teouma|Further south another people landed in Vanuatu, with children and with fine stamped pots. They buried their dead on a slope near the sea and laid shell rings where the heads had been.
+lapita|We call them Lapita, after their pots. Within a few lifetimes their stamped sherds lay on island after island, all the way to Tonga. There the canoes stopped. It would be many centuries before they went on.
+taputapuatea|Then the sails went up again. On Raiatea stands a court of stone by the sea, where the living met their ancestors and their gods. From here, people tell, canoes left for the far corners of the ocean.
+hawaii|One way led north, over thousands of kilometres with no land at all. A sailor lay in the hull and felt the swell with his body. At dusk he watched which way the birds flew home. So they came to Hawaii.
+sweet-potato|And did they get as far as America? Nobody wrote it down. But in old cooking places on Mangaia lie burnt bits of sweet potato, a root from the Andes. Someone must have carried it across.
+moai|In the far east lies Rapa Nui, one of the loneliest islands of all. Here people cut giant faces from the rock and brought them to the shore, upright, people say, step by step, as if the stones walked.
+nz|The last great land lay in the cold south. It had mountains with snow, and birds taller than a man. The canoes that came here brought the ancestors of the Maori. Now the whole ocean had people.
+tupaia|In 1769 a British ship came to Tahiti, full of instruments. The priest Tupaia went aboard with none. He named island after island from memory, more than seventy of them, and the Europeans wrote them on a map.
+stick-charts|In the Marshall Islands a teacher tied sticks into a net: here the swell bends, and this shell is an island. His pupil learned it by touch and by heart. Then he left it at home and went to sea.
+kon-tiki|In 1947 some still thought that the islanders had only drifted there. Six men let a raft drift from Peru for 101 days until a reef broke it. It was brave, but it did not show how the islands were found.
+hokulea|The answer came in 1976. A double canoe left Hawaii with no compass on board. Mau Piailug hardly slept and watched stars and swell. After a month or so Tahiti rose from the sea, just where it had to be.
+@gold-salt|Gold, salt and books|The caravans of West Africa, from the first towns by the Niger to the libraries of Timbuktu.|2
+djenne-djeno|On a low mound in the wet plain of Mali the ground is full of broken pots. People lived here from about 250 BC. They had rice, fish and iron, but no salt and no gold. For those one had to trade.
+ghana|Between the gold in the south and the salt in the north lay the realm of Ghana. Whoever wanted one and had the other had to pass through. The king took his share of both and grew rich.
+sahara-trade|Now the camels come. They walk for weeks from well to well, each with slabs of salt at its sides. In the south salt was dear, for without it no one can live in the heat. Gold went back the other way.
+mali|A new lord of the gold road rose in 1235. Sundiata, the singers say, could not walk as a child. Then he stood up, won a battle and made the empire of Mali. They sing it to this day.
+mansa-musa|Ninety years later a king of Mali rode to Mecca with a train of people and camels. In Cairo he gave away so much gold that it lost its worth there for years. Now the whole world had heard of Mali.
+djinguereber|He came home with builders and scholars. In Timbuktu a mosque went up, made of earth, straw and wood. Students sat down in its shade, and soon books were worth as much here as gold.
+taghaza|In 1352 Ibn Battuta wanted to see this land. After 25 days in the sand he slept in a house of salt with a roof of camel skin. The water was bad, he says. Enslaved people cut the salt that others grew rich on.
+catalan-atlas|Far away on Majorca a mapmaker mixed his colours. He had never seen the Sahara. But he knew who had to sit in the middle of it: the king of Mali, holding up a piece of gold.
+songhai|Empires pass, the river stays. From Gao on the Niger the boats of Songhai took one town after another, and then Timbuktu as well. Songhai grew larger than Mali had ever been.
+tondibi|In Morocco the sultan heard of the gold and sent an army with guns across the desert. Songhai had many more men, and a herd of cattle to break the lines. It had no guns. In one day it was over.
+ahmad-baba|The soldiers wanted gold. They took scholars too. Ahmad Baba was led away over the sand to Marrakech, and his 1,600 books were lost. Years later they let him go home, and he went on writing.
+djenne-mosque|The caravans are few now, but the earth still holds. Once a year there is a feast in Djenne, with music. People carry baskets of wet mud and smooth it onto their mosque by hand, so that it stands one more year.
+@sky|From stones to the stars|How people measured the sky, from a ring of stones to the far galaxies.|5
+stonehenge|It is the longest day of the year, just before dawn. People stand in a ring of huge stones and wait. Then the sun comes up in line with them. They had no writing, but they had caught the sun in stone.
+nebra-disc|Nine centuries later a smith in Germany set the sky in gold on bronze: a moon, and a knot of seven stars. You could carry it under your arm. It is the oldest picture of the real sky that we know.
+eratosthenes|In Egypt, at noon, the sun shone straight down a well in the south. At the same hour a stick in Alexandria threw a shadow. Eratosthenes needed only that angle and the way between to measure the whole Earth.
+ptolemy|In the same city, four centuries on, Ptolemy wrote down how every planet moves. The Earth stood still in the middle. It was wrong, and yet it told where Mars would be. So it was believed for 1,400 years.
+dresden-codex|On the other side of the ocean nobody had heard of Ptolemy. There Maya scribes folded a book of bark and filled it with numbers. They knew when Venus would come back as the morning star.
+ulugh-beg|In Samarkand a prince loved the stars. He had a round house built, some thirty metres high, and in it a giant arc of stone that ran down into the ground. With it a thousand stars were measured anew.
+tycho|On a windy island in Denmark Tycho Brahe did it better still, night after night, with only his eyes. He did not find out what his numbers meant. After his death Kepler did: the planets run in ellipses.
+galileo|Then a man in Padua pointed a tube with two lenses at Jupiter. Beside it stood small points of light, and the next night they had moved. They went around Jupiter. So not everything turned around us.
+jantar|Lenses were not the only way. In Jaipur a king built his instruments of stone, so large that people can climb them. On the great sundial you can watch the edge of the shadow creep on as you stand there.
+bessel|But how far away are the stars? For 2,000 years nobody could say. In 1838 Friedrich Bessel saw one shift by the smallest bit. He worked it out: its light is on the way to us for about ten years.
+leavitt|At Harvard women were paid by the hour to look at glass photos of the sky. Henrietta Leavitt, who was going deaf, saw that bright stars of one kind blink slowly and dim ones fast. Now far stars had a measure.
+hubble|In 1923 Edwin Hubble found such a blinking star in the cloud called Andromeda. He did the sum. It lay far outside our own galaxy. The sky that began as a ring of stones had no edge any more.
+@rome|Rome, from village to empire and after|Two thousand years of one city: how it grew, how it ruled, and who came after.|0
+rome-founded|Some huts of wood and clay stand on a hill above a river. Later the people here will tell of twins and a she-wolf, and count their years from a day in 753 BC. For now there are sheep, smoke and mud.
+twelve-tables|The village becomes a town, and the poor have had enough. Only the rich know what the law says. So it is put up in the Forum on twelve tables for all to see. Roman law was built on it for a thousand years.
+hannibal|Now Rome wants the sea, and Carthage stands in the way. In the autumn of 218 BC something comes down from the snow of the Alps that no one there has ever seen: elephants. Rome loses battle after battle, but it does not give in.
+spartacus|Rome wins, and its wars fill the land with enslaved people. In a school for gladiators in Capua some take knives from the kitchen and run. For two years Rome trembles. Then 6,000 crosses stand along the road.
+caesar|The generals have grown greater than the state. One of them crosses a small river with his army and becomes master of Rome. On a day in March the senators come to him with knives under their robes.
+augustus|They wanted the republic back. They got a young man who was smarter than all of them. He never called himself king. He only took one office after the other, and a new name: Augustus.
+colosseum|A hundred years of emperors later the people want games. 50,000 sit under a sail that shades them from the sun. Later there are tunnels below. Animals wait there in the dark and are pulled up by ropes.
+hadrians-wall|Where does Rome end? In the north of Britain a soldier looks out over wet hills from a wall that goes from sea to sea. In letters from a fort close by one reads of socks, of beer and of a birthday.
+caracalla|In the year 212 something quiet and great takes place. Nearly all free people of the empire become Romans, in Syria, in Spain and in Egypt. Rome is no longer a city. It is a right that one has.
+constantinople|The emperor no longer lives in Rome. Constantine looks for a better place and finds it between two seas: an old Greek town that is easy to guard. He gives it his name. The weight of the empire moves east.
+rome-fall|In Italy there is not much left. In 476 an officer sends the last emperor off, a boy by the name of Romulus. There is no great fire and no great battle. Many may not even have noticed.
+constantinople-fall|In the east they called themselves Romans for a thousand years more. Then, in May 1453, huge guns broke their walls. Rome had begun with huts on a hill. Here it ended, after some 2,200 years.
+@cities|Cities before Columbus|The great towns of the Americas, from the mounds of Peru to the city on the lake.|3
+caral|The pyramids of Egypt are just being built. In a dry valley in Peru people also pile up stone, in bags of woven reed, for great stepped mounds. In the ruins lie flutes made of bone. Weapons are hard to find.
+zapotec|Two thousand years later, in Mexico, people cut off the top of a mountain. They made it flat and built their city there, Monte Alban, with the valleys far below on every side.
+teotihuacan|Then came a city such as the land had never seen, with a street so wide and long that one feels small on it. At its side stands the Pyramid of the Sun. Some 100,000 people may have lived here. We do not know what they called it.
+ceren|Not all lived in cities. One evening in El Salvador a volcano spoke up. The farmers ran and left all behind: the beans in the pots and the sleeping mats. The ash has kept a plain day for us.
+tiwanaku|High in the Andes, where the air is thin and the nights freeze, masons cut stones so well that the edges are still sharp. A gate of a single block stands there in the wind, carved with figures.
+cahokia|In the north, where the great rivers meet, thousands lived around hills that they had built themselves, basket by basket. From the top of the largest one could see the smoke of a whole city.
+chaco|In the desert of New Mexico stood houses with hundreds of rooms, several floors high. The beams for them came from forests far away. There were no carts and no horses. People carried them.
+mesa-verde|Then some moved into the cliffs. You look down from the edge, and there, in the shade, stands a whole village. About 1300 they went away. The rooms stood empty and dry, and so we still have them.
+chan-chan|On the coast of Peru the Chimu built with earth. Their walls, high as houses, are full of fish and sea birds. Rain would melt such a city, but here it almost never rains. Then the Inca came.
+aztec|In 1325, it is told, an eagle on a cactus showed the Mexica where to build: on a wet island in a lake. Two hundred years later the Spanish saw white towers rise from the water and asked if it was a dream.
+chinampas|Who fed so many people? Gardens on the water did. Farmers heaped up mud from the lake bed, and maize, beans and flowers grew on it. In the morning the boats went to market, loaded to the edge.
+machu-picchu|And high above a river in Peru an Inca had a place built among the clouds. The stones fit without mortar. About a century later it was left to the forest. In 1492, as Columbus set sail, people lived here and knew nothing of him.
+@freedom|The long way to freedom|Slavery over the Atlantic and its end, told from the side of those who would not bear it.|7
+afonso|A king sits in Kongo and writes a letter. Traders are stealing his people, he tells the king of Portugal, even the sons of nobles. He asks him to stop it. The ships keep coming. But the no has been spoken.
+yanga|In the hills of Mexico one man had been free for many years. Yanga and his people lived where soldiers found it hard to follow. They came and burned the huts. The people went on. In the end they had their own free town.
+zumbi|In Brazil whole villages of the free grew among the palms, with fields and thousands of people. Another leader made peace with the Portuguese. Zumbi did not trust them and fought on. Brazil now honours him on the day of his death.
+nanny|In Jamaica they blew a cow's horn from hill to hill when soldiers came. Nanny knew every path in the wet forest. The army of an empire could not find her. So it signed a peace.
+equiano|Another weapon was the pen. Olaudah Equiano saved coin by coin and bought himself free. Then he wrote how it smells below the deck of a slave ship. People in England read it and could not say any more that they did not know.
+haiti-rising|On a night in August 1791, it is told, people met in a wood in Saint-Domingue. It rained and the sky was black. A few days later the sky was red over the sugar fields. Those who had worked there were no longer afraid.
+haiti|They beat the planters, then Spain and Britain, and then Napoleon's army. On the first day of 1804 they gave their land its old name back: Haiti. It was the first state founded by people who had freed themselves.
+amistad|On a ship off Cuba Sengbe Pieh got his chains open with an old file. Two years later a court in Washington had to say what he was. It said: free. With 34 others he sailed home.
+douglass|A boy was not allowed to learn. So he got white children in the street to teach him letters. Later that boy stood before full halls. He was so good that people doubted he had been a slave. So he wrote it down, with names.
+tubman|Harriet Tubman was free, and could have stayed so. She went back instead, about thirteen times, in the long nights of winter. By day they hid, by night they walked. She never lost anyone on the way.
+us-slavery|It took a war in the end. More than 170,000 black soldiers fought in it for the north. In 1865 four million people were free by law. Many set out on foot, to look for a child or a mother who had been sold.
+brazil-slavery|Brazil was last. So many had already walked away from the plantations that the law could only follow. On 13 May 1888 it was signed, and there were great feasts in Rio. To be treated as equals took longer.
+@small-things|Small things that changed the world|A needle, a lens, a bit of mould: things that fit in your hand and turned life around.|6
+paper|Take old rags, bark and a torn fishing net. Beat them to a pulp with water and let it dry on a screen. That is what Cai Lun showed his emperor. Without this thin sheet most of what follows could not be told.
+compass|Rub a needle with a certain stone and hang it on a thread. It turns, and always the same way. Shen Kuo wrote that down in China. Soon sailors could find their way under clouds as well.
+eyeglasses|A monk in Italy is fifty and cannot read any more. Then someone puts two round pieces of glass in front of his eyes, and the letters come back. We do not know who did it. He gave people many more years of reading.
+gutenberg|Now more people could read, but each book took months to write by hand. In Mainz Gutenberg cast small letters of metal. You could set them, print, take them apart and start again.
+leeuwenhoek|A cloth seller in Delft ground a lens no larger than a pea. He put a drop of water under it, and it was full of life. Things were swimming there, and no one had ever known.
+smallpox|Milkmaids rarely got smallpox, people said. In 1796 Edward Jenner took a little from a sore on a milkmaid's hand and scratched it into a boy's arm. It was a tiny cut. Today nobody gets smallpox any more.
+volta|Silver, wet card, zinc, and again from the start. Alessandro Volta piled up the discs like coins. Whoever touched both ends felt a tingle that did not stop. It was the first battery.
+braille|At three Louis Braille hurt his eye with his father's tool, and soon he was blind. He grew up and pressed small dots into paper with just such a tool. Six dots, and a finger could read.
+semmelweis|A bowl of water with chlorine stood by the door of the ward. All who came in had to wash their hands. Semmelweis asked for no more than that, and mothers lived who would have died. Others laughed at him.
+light-bulb|A thin burnt thread glowed in a glass with no air in it. It glowed for more than thirteen hours. Edison's team had tried many things before. After that the night was no longer as dark as it had been.
+penicillin|Fleming came back from his holiday, and a dish had gone bad. Mould had got in. Then he saw that the germs around it were dead. A bit of dirt became a medicine for millions.
+transistor|The last thing is so small that you cannot see it. In 1947 you could still see it well: a crystal, a bit of gold and a spring. Now there are billions of them in the phone that is telling you this.

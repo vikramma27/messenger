@@ -26,6 +26,7 @@ import app.relay.core.join
 import app.relay.core.world
 import app.relay.ui.Page
 import app.relay.worlds.AtlasStore
+import app.relay.worlds.AtlasVoice
 import app.relay.worlds.beats
 import app.relay.worlds.offBy
 import java.time.LocalDate
@@ -94,6 +95,14 @@ class AtlasAppTest {
             if ("In which year was this?" in w) rule.tap("I say") else if ("Touch the map" in w) { map().performTouchInput { down(Offset(width * 0.5f, height * 0.22f)); up() }; rule.see("It was here"); if (i < 4) { drawn(); rule.shot("atlas-35-place") }; rule.tap("It was here") } else { val n = atlas.cards.first { c -> c.title in w && rule.onAllNodes(hasText(c.title) and hasClickAction()).fetchSemanticsNodes(false).isNotEmpty() }; rule.tap(n.title) }
             rule.see("points"); rule.tap(if (i == 5) "See the result" else "Next question") }
         rule.see("of 500 points"); rule.shot("atlas-36-result"); rule.tap("Five more"); rule.see("Question 1 of 5"); rule.tap("End the questions"); rule.see("Card of the day")
+    }
+    @Test fun aJourneyIsToldHaltByHaltAndGoesOnLater() {
+        val said = java.util.Collections.synchronizedList(ArrayList<String>()); val before = AtlasVoice.make; AtlasVoice.make = { object : app.relay.work.Mouth { override suspend fun say(text: String) { said += text; kotlinx.coroutines.awaitCancellation() }; override fun stop() {} } }
+        try {
+            val j = atlas.journeys.first(); open(); rule.tap("Journeys"); rule.see(j.title); rule.see("${j.stops.size} halts"); rule.shot("atlas-37-journeys"); rule.tap(j.title); rule.see(j.stops[0].told); rule.tap("Wait here"); rule.tap("The next halt"); rule.see(j.stops[1].told); drawn(); drawn(); rule.shot("atlas-38-halt")
+            rule.tap("The next halt"); rule.see(j.stops[2].told); rule.tap("Read it out"); rule.tap("Go on by itself"); rule.holds("it is read out") { said.any { j.stops[2].told in it } }; rule.tap("Do not read it out"); rule.holds("the next comes by itself") { j.stops[3].told in rule.words() }; rule.tap("End the journey"); rule.gone("End the journey")
+            rule.holds("kept") { (trail().journeys[j.id] ?: 0) >= 3 }; rule.tap("Journeys"); rule.see("You are at halt"); rule.tap(j.title); rule.see("End the journey"); rule.tap("The whole card"); rule.see("Checked against")
+        } finally { AtlasVoice.make = before }
     }
     @Test fun myTownIsChosenAndKept() {
         open(); rule.tap("Near you"); rule.see("Which town is yours?"); rule.write("Town", "zzzz"); rule.see("This town is not in the list"); rule.write("Town", "Madurai"); rule.tap("Madurai"); rule.see("Around Madurai"); rule.shot("atlas-32-town"); rule.holds("kept") { trail().town?.name == "Madurai" }

@@ -16,7 +16,7 @@ KINDS, REGIONS = "EPIBWRT", {"ta", "in", "cn", "se", "me", "af", "eu", "am", "oc
 WORKS = {"wp": r".+", "ow1": r"[a-z0-9-]+", "ow2": r"[a-z0-9-]+", "ou": r"[a-z0-9-]+", "tn": r"(7|7b|8|9|10|11|12)\.\d+", "nc": r"[a-z]{4}\d{3}\.\d+",
          "ug": r"\d+", "br": r"\d+", "mt": r"[\w-]+", "nb": r"[a-z0-9/-]+"}
 NEAR = 0.6  # degrees
-SMALL_ISLANDS = {"columbus", "nan-madol", "pacific-tests"}  # too small for the land of the map
+SMALL_ISLANDS = {"columbus", "nan-madol", "pacific-tests", "taputapuatea", "sweet-potato", "moai", "rai-stones", "stick-charts", "kon-tiki"}  # too small for the land of the map
 MOST = 2_000_000
 
 
@@ -50,6 +50,29 @@ def ashore(x, y, land):
         if inside:
             return True
     return False
+
+
+def told(ids):
+    """Journeys: a head, then at least three halts with a card each. Lives: a card, two years in their order, no longer than a long life."""
+    found, heads, halts, at = [], set(), {}, None
+    for n, p in rows("journeys.txt"):
+        if p[0].startswith("@"):
+            at = p[0]
+            if len(p) != 4 or at in heads or not re.fullmatch("[0-7]", p[-1]) or not re.fullmatch(r"@[a-z0-9-]{1,24}", at):
+                found.append((HOME + "journeys.txt", n, f"{at}: a head that cannot be read, or stands twice"))
+            heads.add(at)
+            halts[at] = []
+        elif at is None or len(p) != 2 or p[0] not in ids or p[0] in halts[at] or not 40 <= len(p[1]) <= 320 or p[1][-1] not in ".?!”":
+            found.append((HOME + "journeys.txt", n, f"{p[0]}: no such card, twice on one journey, or words of a wrong length"))
+        else:
+            halts[at].append(p[0])
+    found += [(HOME + "journeys.txt", 1, f"{j} has only {len(h)} halts") for j, h in halts.items() if len(h) < 3]
+    seen = set()
+    for n, p in rows("lives.txt"):
+        if len(p) != 3 or p[0] not in ids or p[0] in seen or not 5 < int(p[2]) - int(p[1]) < 115:
+            found.append((HOME + "lives.txt", n, f"{p[0]}: no such card, stands twice, or years that cannot be"))
+        seen.add(p[0])
+    return found
 
 
 def check():
@@ -114,6 +137,7 @@ def check():
                     why = "corners that are not on the map"
             if why:
                 found.append((HOME + name, n, f"{p[1] if len(p) > 1 else p[0]}: {why}"))
+    found += told(ids)
     size = sum(f.stat().st_size for f in (ROOT / HOME).iterdir())
     if size > MOST:
         found.append((HOME, 1, f"{size} bytes, more than {MOST}"))
