@@ -2,7 +2,9 @@ package app.relay
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTouchInput
@@ -85,6 +87,13 @@ class AtlasAppTest {
         val f = finds(); open(); rule.tap("Search"); rule.write("Search the atlas", "lighthouse"); val i = f.search("lighthouse", 20).first(); rule.see("FINDS"); rule.tap(f.title(i)); rule.see("From an open collection, not checked by us"); drawn(); rule.shot("atlas-30-find")
         rule.holds("it is in the travels") { f.id(i) in trail().finds }; rule.tap("Around here"); rule.see("moments"); rule.shot("atlas-31-around"); rule.tap("150 km"); rule.tap("Only new ones"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.tap("Close the find"); rule.gone("Close the find")
+    }
+    @Test fun fiveQuestionsArePlayedToTheEnd() {
+        open(); more("Five questions"); rule.see("Question 1 of 5"); rule.see("Which of the two was first?"); rule.shot("atlas-34-first")
+        for (i in 1..5) { rule.see("Question $i of 5"); val w = rule.words()
+            if ("In which year was this?" in w) rule.tap("I say") else if ("Touch the map" in w) { map().performTouchInput { down(Offset(width * 0.5f, height * 0.22f)); up() }; rule.see("It was here"); if (i < 4) { drawn(); rule.shot("atlas-35-place") }; rule.tap("It was here") } else { val n = atlas.cards.first { c -> c.title in w && rule.onAllNodes(hasText(c.title) and hasClickAction()).fetchSemanticsNodes(false).isNotEmpty() }; rule.tap(n.title) }
+            rule.see("points"); rule.tap(if (i == 5) "See the result" else "Next question") }
+        rule.see("of 500 points"); rule.shot("atlas-36-result"); rule.tap("Five more"); rule.see("Question 1 of 5"); rule.tap("End the questions"); rule.see("Card of the day")
     }
     @Test fun myTownIsChosenAndKept() {
         open(); rule.tap("Near you"); rule.see("Which town is yours?"); rule.write("Town", "zzzz"); rule.see("This town is not in the list"); rule.write("Town", "Madurai"); rule.tap("Madurai"); rule.see("Around Madurai"); rule.shot("atlas-32-town"); rule.holds("kept") { trail().town?.name == "Madurai" }

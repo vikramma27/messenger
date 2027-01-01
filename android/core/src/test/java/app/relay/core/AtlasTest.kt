@@ -63,6 +63,14 @@ class AtlasTest {
     @Test fun theTravelsAreWrittenAndRead() {
         val t = AtlasTrail(setOf("a", "b"), setOf(3, 5), mapOf("way" to 4), "Madurai|9.9|78.1"); val u = AtlasTrail.of(t.text()); assertEquals(t, u); assertEquals("Madurai", u.town?.name); assertEquals(AtlasTrail(), AtlasTrail.of(null)); assertEquals(AtlasTrail(), AtlasTrail.of(AtlasTrail().text())); assertEquals(null, AtlasTrail.of("x\ny\nz\nnowhere").town)
     }
+    @Test fun fiveQuestionsAreFairAndTheSameForTheSameNumber() {
+        for (n in 1L..200L) { val g = AtlasFive.of(atlas, n); assertEquals("$n", 5, g.all.size); val ids = g.all.flatMap { q -> (q.choices + q.card).map { it.id }.distinct() }; assertEquals("nothing twice", ids.size, ids.distinct().size)
+            for (q in g.all) when (q.kind) { AtlasFive.Kind.FIRST -> { assertTrue(q.choices[q.right].year < q.choices[1 - q.right].year) }; AtlasFive.Kind.TOGETHER -> { val near = q.choices.map { kotlin.math.abs(it.at - q.card.at) }; assertTrue(near[q.right] < 14f && near.filterIndexed { i, _ -> i != q.right }.all { it > 50f }) }; else -> assertTrue(q.choices.isEmpty()) } }
+        assertEquals(AtlasFive.of(atlas, 7).all.map { it.card.id }, AtlasFive.of(atlas, 7).all.map { it.card.id })
+    }
+    @Test fun pointsAreFair() {
+        val c = atlas.cards.first { it.sure == 0 }; assertEquals(100, AtlasFive.forYear(c, c.year)); assertEquals(100, AtlasFive.forPlace(c, c.lat, c.lon)); assertEquals(0, AtlasFive.forPlace(c, -c.lat, if (c.lon > 0) c.lon - 180 else c.lon + 180)); assertTrue(AtlasFive.forYear(c, 1940) in 0..100); assertEquals(1_110f, AtlasFive.km(10f, 78f, 20f, 78f), 5f)
+    }
     @Test fun everyCardHasItsDay() {
         val n = atlas.cards.size; val day = LocalDate.ofEpochDay(20_818L / n * n); assertEquals("each once before one comes again", n, (0L until n).map { atlas.ofDay(day.plusDays(it))!!.id }.toSet().size)
         assertEquals("the same on every phone", atlas.ofDay(day)!!.id, atlas.ofDay(day)!!.id); assertNull(Atlas(emptyList(), emptyList(), emptyList()).ofDay(day)); assertNotNull("before 1970", atlas.ofDay(LocalDate.of(1960, 1, 1)))

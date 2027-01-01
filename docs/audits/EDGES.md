@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**2904 cases, 3 of them open.**
+**2906 cases, 3 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -51,7 +51,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-SHAPES.md | shapes of sound: hearing, the looks, no flashing, the video, giving everything back | 48 | 0 |
 | EDGES-THREAD.md | a countdown with a knot for each day | 58 | 0 |
 | EDGES-GARDEN.md | the small garden: its life, the hand in it, keeping and sending | 44 | 0 |
-| EDGES-ATLAS.md | the atlas of history: wheel, map, cards, side by side, guessing | 46 | 0 |
+| EDGES-ATLAS.md | the atlas of history: wheel, map, cards, side by side, guessing | 48 | 0 |
 
 ## What closes a case
 

@@ -80,7 +80,7 @@ import java.time.LocalDate
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private object AtlasMode { const val MAP = 0; const val SIDE = 1; const val GUESS = 2 }
+private object AtlasMode { const val MAP = 0; const val SIDE = 1; const val GUESS = 2; const val FIVE = 3 }
 /** Over how many degrees one looks first: from Arabia to the islands of the east, with India in the middle. */
 private const val FIRST_SPAN = 62f
 
@@ -116,12 +116,13 @@ private fun AtlasOpen(k: AtlasKept, seed: AtlasSeed?, sent: Boolean, chat: Strin
     val still = Ui.still; val shown = d.chosen; LaunchedEffect(shown, d.covered, d.aside, still) { if (still && shown != null && (d.covered > 0f || d.aside > 0f)) d.fly(shown.year, shown.x, shown.y) } // without a flight the height of the card is known only now
     fun side(later: Boolean) { val c = k.atlas.beside(d.year, d.chosen, later); if (c != null) d.show(c) else a.say(if (later) "This is the last moment in the atlas." else "This is the first moment in the atlas.") }
     var journeys by rememberSaveable { mutableStateOf(false) }; var travels by rememberSaveable { mutableStateOf(false) }; var near by rememberSaveable { mutableStateOf(false) }; var around by rememberSaveable { mutableStateOf(-1) }
+    var number by rememberSaveable { mutableStateOf(0L) }
     AtlasMemory(d)
     fun fresh() { val t = d.trail; val left = k.atlas.cards.filter { it.id !in t.cards }; if (left.isNotEmpty()) d.show(left.random()) else d.finds?.let { f -> (0 until f.size).filter { f.id(it) !in t.finds }.maxByOrNull { f.known(it) }?.let(d::show) } }
     BackHandler(d.journey != null || d.find >= 0) { if (d.journey != null) d.journey = null else d.find = -1 }
     BackHandler(d.journey == null && d.find < 0 && (way != AtlasMode.MAP || d.chosen != null)) { if (d.chosen != null && way == AtlasMode.MAP) d.chosen = null else { way = AtlasMode.MAP; round.leave() } }
     Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
-        TopBar(when (way) { AtlasMode.SIDE -> "Side by side"; AtlasMode.GUESS -> "Guess the year"; else -> "Atlas" }, { if (way == AtlasMode.MAP) nav.back() else { way = AtlasMode.MAP; round.leave() } }, soft = false) {
+        TopBar(when (way) { AtlasMode.SIDE -> "Side by side"; AtlasMode.GUESS -> "Guess the year"; AtlasMode.FIVE -> "Five questions"; else -> "Atlas" }, { if (way == AtlasMode.MAP) nav.back() else { way = AtlasMode.MAP; round.leave() } }, soft = false) {
             if (way == AtlasMode.MAP) {
                 IconBtn(R.drawable.ic_search, "Search") { searching = true }
                 if (k.atlas.journeys.isNotEmpty()) IconBtn(R.drawable.ic_navigation, "Journeys") { journeys = true }
@@ -131,6 +132,7 @@ private fun AtlasOpen(k: AtlasKept, seed: AtlasSeed?, sent: Boolean, chat: Strin
                     MenuItem("Something new", R.drawable.ic_casino) { d.journey = null; fresh() },
                     MenuItem("Your travels", R.drawable.ic_auto_stories) { travels = true },
                     day?.let { MenuItem("Card of the day", R.drawable.ic_event) { d.show(it) } },
+                    MenuItem("Five questions", R.drawable.ic_emoji_events) { d.chosen = null; d.find = -1; d.journey = null; number = System.nanoTime(); way = AtlasMode.FIVE },
                     MenuItem("Guess the year", R.drawable.ic_help) { d.chosen = null; d.find = -1; d.journey = null; round.next(); way = AtlasMode.GUESS },
                     MenuItem("The whole earth", R.drawable.ic_language) { d.chosen = null; d.find = -1; d.globe() },
                     MenuItem("Send this moment", R.drawable.ic_share) { sending = true },
@@ -141,16 +143,16 @@ private fun AtlasOpen(k: AtlasKept, seed: AtlasSeed?, sent: Boolean, chat: Strin
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val lying = maxWidth > maxHeight * 1.25f && maxWidth > 560.dp; val most = maxHeight * if (lying) 1f else if (maxHeight < 420.dp) 0.84f else 0.62f; val rim = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.toPx() }
             if (way == AtlasMode.SIDE) AtlasSide(d, onMap = { way = AtlasMode.MAP; d.show(it) }) else {
-                AtlasMapView(d, Modifier.fillMaxSize(), way == AtlasMode.GUESS && !round.open, round.card.takeIf { way == AtlasMode.GUESS }, onMany = { many = it }) { d.chosen = null; d.find = -1 }
+                AtlasMapView(d, Modifier.fillMaxSize(), way == AtlasMode.GUESS && !round.open || way == AtlasMode.FIVE, round.card.takeIf { way == AtlasMode.GUESS }, onMany = { many = it }) { d.chosen = null; d.find = -1 }
                 if (way == AtlasMode.MAP && d.chosen == null && d.find < 0 && d.journey == null && day != null && maxHeight > 260.dp) AtlasSlip(day, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(12.dp)) { d.show(day) }
                 val panel = Modifier.align(if (lying) Alignment.CenterEnd else Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(10.dp).widthIn(max = if (lying) 380.dp else 560.dp).heightIn(max = most)
                     .onSizeChanged { d.covered = if (lying) 0f else it.height + rim; d.aside = if (lying) it.width + rim else 0f }
                 val c = d.chosen
-                if (way == AtlasMode.GUESS) AtlasGuess(d, round, chat, panel, onNext = { d.chosen = null; round.next() }) else if (d.journey != null) AtlasJourneyPanel(d, d.journey!!, d.halt.coerceIn(0, d.journey!!.stops.size - 1), panel, { d.halt = it }) { d.journey = null }
+                if (way == AtlasMode.FIVE) AtlasFivePanel(d, number, panel, { number = System.nanoTime() }) { way = AtlasMode.MAP } else if (way == AtlasMode.GUESS) AtlasGuess(d, round, chat, panel, onNext = { d.chosen = null; round.next() }) else if (d.journey != null) AtlasJourneyPanel(d, d.journey!!, d.halt.coerceIn(0, d.journey!!.stops.size - 1), panel, { d.halt = it }) { d.journey = null }
                 else if (d.find >= 0) AtlasFindPanel(d, d.find, panel, { around = d.find }) { d.find = -1 } else if (c != null) AtlasPanel(c, panel, { d.chosen = null }, { sending = true }, k.atlas) { d.show(it) } else LaunchedEffect(Unit) { d.covered = 0f; d.aside = 0f }
             }
         }
-        AtlasWheel(d, Modifier.navigationBarsPadding(), low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480, onHand = { if (way == AtlasMode.MAP) { d.chosen = null; d.find = -1; d.journey = null } }, onSide = if (way == AtlasMode.GUESS && !round.open) null else { later -> side(later) })
+        AtlasWheel(d, Modifier.navigationBarsPadding(), low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480, onHand = { if (way == AtlasMode.MAP) { d.chosen = null; d.find = -1; d.journey = null } }, onSide = if (way == AtlasMode.GUESS && !round.open || way == AtlasMode.FIVE) null else { later -> side(later) })
     }
     if (searching) AtlasSearch(k.atlas, d.finds, { searching = false; d.show(it) }, { searching = false }) { searching = false; d.show(it) }
     if (journeys) AtlasJourneys(d, { journeys = false }) { j, at -> journeys = false; d.journey = j; d.halt = at }

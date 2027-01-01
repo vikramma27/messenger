@@ -50,3 +50,5 @@ A map of the world that goes with a wheel of time, cards with the works they wer
 | Somebody wants to begin anew | the cloth is emptied after a question, and the town stays | `AtlasAppTest.whatWasOpenedIsWovenAndCanBeEmptied` |
 | A find is not as sure as a card | it says that it comes from an open collection and was not checked | `AtlasAppTest.aFindIsOpenedKeptAndLeadsToWhatLiesAround` |
 | Somebody looks for a setting by another word than the page uses | other words lead there too; a hidden vault is never found | `SettingsSearchTest.aSettingIsFoundByWhatPeopleCallIt`, `SettingsSearchTest.aHiddenVaultIsNotFound` |
+| A question of five would be unfair: two years too close, a place named in the title, a card asked twice | such cards are not chosen | `AtlasTest.fiveQuestionsAreFairAndTheSameForTheSameNumber` |
+| A touch beside the ball while a place is asked | nothing is set; a touch on it finds the very place | `AtlasBallTest.aTouchFindsTheSamePlaceAgain` |

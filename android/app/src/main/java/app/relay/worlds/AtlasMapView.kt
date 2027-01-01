@@ -107,6 +107,9 @@ internal class AtlasDesk(val kept: AtlasKept, private val scope: CoroutineScope,
     var finds by mutableStateOf<app.relay.core.AtlasFinds?>(null)
     /** The find that is open, or -1. */
     var find by mutableStateOf(-1)
+    /** A place is asked for: a touch sets the [pin] there, in degrees of the map. */
+    var asking by mutableStateOf(false)
+    var pin by mutableStateOf<Offset?>(null)
     var trail by mutableStateOf(app.relay.core.AtlasTrail())
     /** Something was opened: it goes into the cloth of the travels. */
     var onRead: (AtlasCard?, Int) -> Unit = { _, _ -> }
@@ -279,6 +282,7 @@ internal fun AtlasMapView(d: AtlasDesk, modifier: Modifier = Modifier, hidden: B
         val globe by remember(d) { derivedStateOf { d.round >= 1f } }; val still = Ui.still; LaunchedEffect(d, globe, still) { if (globe && !still) { kotlinx.coroutines.delay(1_500); d.drift() } }
         AtlasCloth(d, { sharp }, { world }, c, dp)
         AtlasWays(d, c, dp)
+        d.pin?.let { p -> Canvas(Modifier.fillMaxSize()) { val b = d.ball(); if (b.seen(p.x, p.y)) { val at = Offset(b.x, b.y); drawCircle(c.scrim, 15 * dp, at, alpha = 0.16f); drawLine(c.text, at, at - Offset(0f, 26 * dp), 2.4f * dp, StrokeCap.Round); knot(at - Offset(0f, 28 * dp), 9 * dp, c.dyes[0].solid, c, 1f, Stroke(2f * dp, cap = StrokeCap.Round), dp) } } }
         if (d.journey == null) { AtlasLights(d, glow, c, dp, hidden); AtlasKnots(d, seen, c, dp, hidden, mark) } else AtlasThread(d, c, dp)
     }
 }
@@ -298,7 +302,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hands(d:
             if (moved) { if (zoom != 1f) d.pinch(e.calculateCentroid(), zoom); if (pan != Offset.Zero) d.drag(pan); e.changes.forEach { if (it.positionChanged()) it.consume() } }
             e.changes.firstOrNull { it.id == down.id }?.let { speed.addPosition(it.uptimeMillis, it.position); end = it.uptimeMillis }
         } while (e.changes.any { it.pressed })
-        if (moved) { if (!two) { val v = speed.calculateVelocity(); d.fling(Offset(v.x, v.y)) } } else {
+        if (moved) { if (!two) { val v = speed.calculateVelocity(); d.fling(Offset(v.x, v.y)) } } else if (d.asking) d.ball().back(down.position.x, down.position.y)?.let { d.pin = it } else {
             val i = if (hidden || d.journey != null) -1 else seen.hit(down.position, dp); val g = if (hidden || i >= 0 || d.journey != null) -1 else glow.hit(down.position, dp)
             if (i >= 0) { val all = seen.at(i, d, dp); if (all.size > 1) onMany(all) else seen.card[i]?.let { d.show(it) } }
             else if (g >= 0) d.show(g)

@@ -50,6 +50,13 @@ internal class AtlasBall {
         x = fx + (midX + px * r - fx) * round; y = fy + (midY + py * r - fy) * round
         front = 1f - round * (1f - (z / 0.16f).coerceIn(0f, 1f))
     }
+    /** What place of the map stands at this point of the screen; null beside the ball. */
+    fun back(px: Float, py: Float): Offset? {
+        if (round < 0.5f) return Offset(lon0 + (px - midX) / scale, y0 + (py - midY) / scale)
+        val a = (px - midX) / r; val b = -(py - midY) / r; val z2 = 1f - a * a - b * b; if (z2 < 0f) return null; val z = kotlin.math.sqrt(z2)
+        val lat = kotlin.math.asin((b * c0 + z * s0).coerceIn(-1f, 1f)); var lon = lon0 + kotlin.math.atan2(a, z * c0 - b * s0) / RAD; if (lon > 180f) lon -= 360f else if (lon < -180f) lon += 360f
+        return Offset(lon, AtlasMap.y(lat / RAD))
+    }
     fun seen(lon: Float, my: Float): Boolean { put(lon, my); return front > 0.02f }
 
     companion object {
