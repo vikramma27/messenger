@@ -398,7 +398,7 @@ fun NudgePage(chat: String, id: String?) {
                     }
                 }
                 if (!every && them.size > FOLD) Button("Show all ${them.size}", kind = Btn.TONAL, small = true) { every = true }
-                if (!n.gone && seen.any { it.who in them && it.mayAgain(a.engine.now()) }) Button("Remind again now", kind = Btn.TONAL, small = true, icon = R.drawable.ic_alarm) { a.run { a.say(if (engine.together.again(n.id)) "It rings once more." else "You asked a moment ago.") } }
+                if (!n.gone && seen.any { it.who in them && it.mayAgain(a.engine.now()) }) Button("Remind again now", kind = Btn.TONAL, small = true, icon = R.drawable.ic_alarm) { a.run { a.say(if (engine.together.ringAgain(n.id)) "It rings once more." else "You asked a moment ago.") } }
                 val tell by remember(n.id) { a.engine.together.tellFlow(n.id) }.collectAsStateWithLifecycle(NudgeTell())
                 Say("Tell me", Type.label, color = Ui.c.text2)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

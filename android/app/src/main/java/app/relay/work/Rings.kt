@@ -117,7 +117,7 @@ class RingReceiver : BroadcastReceiver() {
                     when (i.action) {
                         Rings.WIPED -> e.together.noticed(id, slot, Answer.WIPED)
                         Rings.WAKE_WIPED -> e.wakes.noticed(id, Woken.WIPED, Morning.clock())
-                        Rings.AGAIN -> { c.graph.notifier.cancel(Notifier.NUDGED + id); e.together.again(id) }
+                        Rings.AGAIN -> { c.graph.notifier.cancel(Notifier.NUDGED + id); e.together.ringAgain(id) }
                         else -> Rings.answer(c, e, id, slot, i.action != Rings.LATER)
                     }
                     e.kick() // the one who set it hears it now

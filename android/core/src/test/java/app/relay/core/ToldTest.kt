@@ -94,20 +94,20 @@ class ToldTest {
     }
 
     @Test fun onceMoreRingsAgainButNotForEver() = runBlocking {
-        val (a, b) = pair(); val id = soon(a, b.id, listOf(b)); assertFalse("nothing has rung", a.e.together.again(id)); val slot = ring(b, id)
+        val (a, b) = pair(); val id = soon(a, b.id, listOf(b)); assertFalse("nothing has rung", a.e.together.ringAgain(id)); val slot = ring(b, id)
         b.e.together.noticed(id, slot, Answer.WIPED); until("wiped") { a.mark(id, b)?.state == Answer.WIPED }
-        assertTrue(a.e.together.again(id)); assertFalse("not twice in a minute", a.e.together.again(id)); until("asked") { b.e.dao.nudge(id)!!.snooze > 0 }
+        assertTrue(a.e.together.ringAgain(id)); assertFalse("not twice in a minute", a.e.together.ringAgain(id)); until("asked") { b.e.dao.nudge(id)!!.snooze > 0 }
         assertEquals("for the same time of day", slot, ring(b, id)); until("rings again") { a.mark(id, b)?.state == Answer.RANG }
         suspend fun ask(s: Long = slot, at: Long = a.e.now()) { a.e.tx { with(a.e) { post(NudgeAgain(id, s, at), listOf(b.id), chat = b.id) } }; a.e.kick(); Thread.sleep(500) }
         ask(at = a.e.now() - 2 * Engine.HOUR); assertEquals("an old wish", 0L, b.e.dao.nudge(id)!!.snooze); ask(s = slot - 1); assertEquals("another time", 0L, b.e.dao.nudge(id)!!.snooze)
         repeat(2) { ask(); until("again") { b.e.dao.nudge(id)!!.snooze > 0 }; ring(b, id) }; ask(); assertEquals("three times are enough", 0L, b.e.dao.nudge(id)!!.snooze)
-        b.e.together.answer(id, slot, Answer.DONE); until("done") { a.mark(id, b)?.state == Answer.DONE }; a.e.tx { put(Kv("nudgeTell/$id", "{}".encodeToByteArray())) }; assertFalse("it is done", a.e.together.again(id))
+        b.e.together.answer(id, slot, Answer.DONE); until("done") { a.mark(id, b)?.state == Answer.DONE }; a.e.tx { put(Kv("nudgeTell/$id", "{}".encodeToByteArray())) }; assertFalse("it is done", a.e.together.ringAgain(id))
     }
 
     @Test fun offMeansOffAndIsTold() = runBlocking {
         val (a, b) = pair(); val id = soon(a, b.id, listOf(b)); val slot = ring(b, id); until("rang") { a.mark(id, b)?.state == Answer.RANG }
         b.e.together.turnOff(id, true); until("told") { heard.any { it.what == Told.OFF } }
-        assertFalse(a.e.together.again(id)); a.e.tx { with(a.e) { post(NudgeAgain(id, slot, a.e.now()), listOf(b.id), chat = b.id) } }; a.e.kick(); Thread.sleep(600); assertEquals("a changed app gets no ringing out of it", 0L, b.e.dao.nudge(id)!!.snooze)
+        assertFalse(a.e.together.ringAgain(id)); a.e.tx { with(a.e) { post(NudgeAgain(id, slot, a.e.now()), listOf(b.id), chat = b.id) } }; a.e.kick(); Thread.sleep(600); assertEquals("a changed app gets no ringing out of it", 0L, b.e.dao.nudge(id)!!.snooze)
         assertNull("nobody waits for an answer", a.e.together.nextQuiet(a.e.now()))
     }
 
@@ -121,7 +121,7 @@ class ToldTest {
     /** Somebody else of the chat cannot make it ring, and a reminder of one's own tells nobody. */
     @Test fun onlyTheOneWhoSetItMayAsk() = runBlocking {
         val (a, b) = pair(); val id = soon(a, b.id, listOf(b)); val slot = ring(b, id); until("rang") { a.mark(id, b)?.state == Answer.RANG }
-        assertEquals("not_yours", runCatching { b.e.together.again(id) }.exceptionOrNull()?.message)
+        assertEquals("not_yours", runCatching { b.e.together.ringAgain(id) }.exceptionOrNull()?.message)
         b.e.tx { with(b.e) { post(NudgeAgain(id, slot, b.e.now()), listOf(a.id), chat = a.id) } }; b.e.kick(); Thread.sleep(500); assertEquals(0L, a.e.dao.nudge(id)!!.snooze)
         val own = soon(a, b.id, listOf(a), "Mine"); assertNull("only mine: nobody is waited for", a.e.together.nextQuiet(a.e.now())?.takeIf { it > a.mark(id, b)!!.stateAt + Together.SILENCE }); a.e.together.noticed(own, 0, Answer.WIPED); assertNull(a.mark(own, a))
     }
@@ -131,7 +131,7 @@ class ToldTest {
         val (a, b) = pair(); val c = person("Player"); befriend(a, c); val g = a.e.groups.create("Trip", listOf(b.id, c.id)); until("both in it") { b.e.dao.chat(g) != null && c.e.dao.chat(g) != null }
         val id = soon(a, g, listOf(b, c)); ring(b, id); ring(c, id); until("rang") { a.mark(id, b)?.state == Answer.RANG && a.mark(id, c)?.state == Answer.RANG }
         val late = maxOf(a.mark(id, b)!!.stateAt, a.mark(id, c)!!.stateAt) + Together.SILENCE; val x = a.e.together.quiet(late).single(); assertEquals(setOf(b.id, c.id), x.who.toSet())
-        b.e.together.answer(id, b.mark(id, b)!!.slot, Answer.DONE); until("done") { a.mark(id, b)?.state == Answer.DONE }; assertTrue(a.e.together.again(id)); until("only who has not answered") { c.e.dao.nudge(id)!!.snooze > 0 }; Thread.sleep(400); assertEquals(0L, b.e.dao.nudge(id)!!.snooze)
+        b.e.together.answer(id, b.mark(id, b)!!.slot, Answer.DONE); until("done") { a.mark(id, b)?.state == Answer.DONE }; assertTrue(a.e.together.ringAgain(id)); until("only who has not answered") { c.e.dao.nudge(id)!!.snooze > 0 }; Thread.sleep(400); assertEquals(0L, b.e.dao.nudge(id)!!.snooze)
     }
 
     /** A wake-up wiped away goes on ringing, and the one who asked hears each step. */

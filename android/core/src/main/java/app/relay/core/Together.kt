@@ -228,7 +228,7 @@ class Together internal constructor(private val e: Engine) {
     }
 
     /** Rings once more, now, for those who have not answered the last time. False: there is nobody, or it was asked a moment ago. */
-    suspend fun again(id: String): Boolean = e.tx {
+    suspend fun ringAgain(id: String): Boolean = e.tx {
         val n = nudge(id)?.takeIf { !it.gone } ?: return@tx false
         val me = e.need().id; check(n.maker == me) { "not_yours" }
         val c = open(n.chat); val t = told(id); val now = e.now()
