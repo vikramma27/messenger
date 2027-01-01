@@ -414,7 +414,7 @@ class PagesEdgesTest {
     @org.robolectric.annotation.Config(qualifiers = "w360dp-h592dp-xhdpi") @Test fun theEmptyPageLeavesRoomForTheRowOfHiddenChats() {
         rule.work { e.chats.change(other.id) { it.copy(locked = true) } }; rule.runOnUiThread { nav.home() }
         rule.see("No threads yet"); rule.see("Hidden chats"); rule.shot("hidden-and-empty")
-        for (name in listOf("Invite someone", "Scan an invitation")) {
+        for (name in listOf("Invite someone", "Scan their invitation")) {
             val n = rule.onAllNodes(hasText(name) and hasClickAction()).onLast().fetchSemanticsNode()
             assertEquals("$name is cut off", n.size.height.toFloat(), n.boundsInRoot.height, 1f)
         }

@@ -220,7 +220,7 @@ class MotionLooksTest {
     @Test fun emptyThreadIsDrawnOnce() {
         moving()
         rule.mainClock.autoAdvance = false
-        rule.setContent { Lab(false) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own.", action = "Invite someone", second = "Scan an invitation") } }
+        rule.setContent { Lab(false) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own.", action = "Invite someone", second = "Scan their invitation") } }
         moments("empty", 140, 330, 700)
         pass(2000); shot("empty-4-rest")
     }

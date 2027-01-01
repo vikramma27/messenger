@@ -36,10 +36,15 @@ class SettingsSearchTest {
         go(Page.Settings("")); rule.write("Search the settings", "ringtone"); rule.see("Ringtone"); rule.shot("settings-search"); assertEquals(emptyList<String>(), rule.stumbles()); rule.write("Search the settings", "zzzz"); rule.see("Nothing in the settings is called so"); rule.tap("Clear the search"); rule.see("Text size and look")
         rule.write("Search the settings", "atlas"); rule.tap("Atlas of history"); rule.see("Time wheel")
     }
+    @Test fun theSearchAboveTheChatsKnowsTheAppToo() {
+        for (q in listOf("garden", "gravity", "dark", "lock", "backup", "sticker", "ludo", "carrom")) assertTrue(q, SettingsIndex.among(q, false).isNotEmpty())
+        assertTrue("two letters are somebody's name", SettingsIndex.among("ga", false).isEmpty()); assertTrue(SettingsIndex.among("vault", true).isEmpty())
+        rule.runOnUiThread { rule.activity.nav!!.home() }; rule.tap("Search"); rule.write("Search chats and messages", "ludo"); rule.see("IN THIS APP"); rule.shot("search-in-app"); rule.gone("Nothing found"); rule.tap("Homeward"); rule.gone("IN THIS APP")
+    }
     /** The index is written by hand: each name must stand on the page it leads to. */
     @Test fun whatTheIndexPromisesStandsOnItsPage() {
         rule.work { e.save { s: Settings -> s.copy(lock = true) } }; val lost = ArrayList<String>()
-        for ((p, all) in SettingsIndex.all.filter { it.page is Page.Settings }.groupBy { it.page }) { go(p); for (x in all) if (runCatching { rule.see(x.title) }.isFailure) lost += "${x.title} on ${x.where}" }
+        for ((p, all) in SettingsIndex.all.filter { it.page is Page.Settings }.groupBy { it.page }) { go(p); for (x in all) if (runCatching { rule.holds(x.title) { x.title.lowercase() in rule.words().lowercase() } }.isFailure) lost += "${x.title} on ${x.where}" }
         assertTrue(lost.joinToString(), lost.isEmpty())
     }
 }

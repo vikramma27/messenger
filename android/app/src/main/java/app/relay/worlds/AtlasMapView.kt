@@ -374,6 +374,8 @@ private fun AtlasKnots(d: AtlasDesk, seen: AtlasSeen, c: Palette, dp: Float, hid
     Canvas(Modifier.fillMaxSize()) {
         seen.look(d, dp, hidden); val b = d.ball(); var tx = 0f; var ty = 0f; if (hidden && mark != null) { b.put(mark.x, mark.y); tx = b.x; ty = b.y }
         val night = b.round > 0.5f; val ink = if (night) app.relay.ui.Night.text else c.text; val halo = if (night) dark else glow
+        // Over the lit land of the ball light letters need something dark behind them.
+        fun behind(x: Float, y: Float, w: Int, h: Int, a: Float) { if (night) drawRoundRect(app.relay.ui.Night.bg, Offset(x - 5 * dp, y - 1 * dp), androidx.compose.ui.geometry.Size(w + 10 * dp, h + 2 * dp), androidx.compose.ui.geometry.CornerRadius(7 * dp), alpha = 0.66f * a) }
         for (i in seen.n - 1 downTo 0) { val k = seen.card[i]!!; val on = k === d.chosen; val at = Offset(seen.x[i], seen.y[i]); val r = dp * (if (on) 13f else 6.5f + 4f * seen.near[i])
             if (on && d.aside > 0f) drawLine(c.dyes[dyeFor(k.kind)].solid, at, Offset(size.width - d.aside, at.y), 2 * dp, StrokeCap.Round)
             if (on && d.covered > 0f) drawLine(c.dyes[dyeFor(k.kind)].solid, at, Offset(size.width / 2, size.height - d.covered), 2 * dp, StrokeCap.Round) // the card hangs from its knot
@@ -384,13 +386,13 @@ private fun AtlasKnots(d: AtlasDesk, seen: AtlasSeen, c: Palette, dp: Float, hid
         for (i in 0 until seen.n) { if (room.n == 8) break; val k = seen.card[i]!!; if (seen.near[i] < 0.35f || k === d.chosen && (d.covered > 0f || d.aside > 0f)) continue
             val t = letters.card(k); val w = t.size.width; val h = t.size.height; var x = seen.x[i] + 14 * dp; if (x + w > size.width - d.aside - 4 * dp) x = seen.x[i] - 14 * dp - w; val y = seen.y[i] - h / 2; if (x < 0 || y < 0 || y + h > size.height - d.covered) continue
             if (!room.free(x, y, w, h, seen, i, dp)) continue
-            room.take(x, y, w.toFloat(), h.toFloat()); drawText(t, ink, Offset(x, y), alpha = seen.near[i], shadow = halo) }
+            room.take(x, y, w.toFloat(), h.toFloat()); behind(x, y, w, h, seen.near[i]); drawText(t, ink, Offset(x, y), alpha = seen.near[i], shadow = halo) }
         // The names of the realms take what room is left: in the middle, or a line above or below it.
         for (i in d.kept.realms.indices) { val q = d.kept.realms[i]; val a = strength(d.place, q.shape.from, q.shape.to); if (a < 0.3f) continue
             b.put(q.midX, q.midY); val front = b.front; if (front < 0.5f) continue; val mx = b.x; val my = b.y; if (mx < 0 || my < 0 || mx > size.width - d.aside || my > size.height - d.covered) continue
             val t = letters.realm(q.shape.name); val w = t.size.width; val h = t.size.height; if (q.room * d.scale < w * 0.72f) continue
             for (k in 0..4) { val x = mx - w / 2; val y = my - h / 2 + h * 1.15f * (if (k % 2 == 1) -(k + 1) / 2 else k / 2); if (kotlin.math.abs(y + h / 2 - my) > q.high * d.scale * 0.5f || !room.free(x, y, w, h, seen, -1, dp)) continue
-                room.take(x, y, w.toFloat(), h.toFloat()); drawText(t, ink, Offset(x, y), alpha = 0.82f * a * front, shadow = halo); break } }
+                room.take(x, y, w.toFloat(), h.toFloat()); behind(x, y, w, h, 0.82f * a * front); drawText(t, ink, Offset(x, y), alpha = 0.82f * a * front, shadow = halo); break } }
     }
 }
 

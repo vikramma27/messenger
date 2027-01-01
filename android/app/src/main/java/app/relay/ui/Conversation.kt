@@ -516,16 +516,16 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
         }
         val muted = x.chat.mutedUntil > now
         Menu(listOfNotNull(
-            MenuItem("Search in this chat", R.drawable.ic_search, onClick = onSearch),
+            MenuItem("Search in this chat", R.drawable.ic_search, part = "Find", onClick = onSearch),
             MenuItem("Go to a date", R.drawable.ic_event, onClick = onDate),
-            if (s.ai && !x.chat.locked) MenuItem("Ask about this chat", R.drawable.ic_assist) { a.graph.assistant.about(x.chat.id, x.shown); nav.home(); nav.tab = Spot.ASSISTANT } else null,
-            if (x.chat.kind != ChatKind.SELF) MenuItem(if (muted) "Turn sound back on" else "Mute", if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true } else null,
-            MenuItem("Lists, notes and reminders", R.drawable.ic_checklist) { nav.go(Page.Together(x.chat.id)) },
-            if (x.chat.kind != ChatKind.GROUP) MenuItem(if (x.chat.kind == ChatKind.SELF) "Wake me up" else "Wake them up", R.drawable.ic_alarm) { nav.go(Page.Wake(x.chat.id)) } else null,
-            if (x.chat.kind == ChatKind.DIRECT) MenuItem("Between you two", R.drawable.ic_favorite) { nav.go(Page.Near(x.chat.id)) } else null,
-            if (x.chat.kind == ChatKind.DIRECT && writable(x)) MenuItem("Listening room", R.drawable.ic_headphones) { nav.go(Page.Listen(x.chat.id)) } else null,
-            MenuItem("Scheduled messages", R.drawable.ic_later) { nav.go(Page.Waiting(x.chat.id)) },
             MenuItem("Photos, files and links", R.drawable.ic_photo_library) { nav.go(Page.Gallery(x.chat.id)) },
+            if (s.ai && !x.chat.locked) MenuItem("Ask about this chat", R.drawable.ic_assist) { a.graph.assistant.about(x.chat.id, x.shown); nav.home(); nav.tab = Spot.ASSISTANT } else null,
+            MenuItem("Lists, notes and reminders", R.drawable.ic_checklist, part = "Together") { nav.go(Page.Together(x.chat.id)) },
+            if (x.chat.kind == ChatKind.DIRECT) MenuItem("Between you two", R.drawable.ic_favorite, note = "Good morning, support, thank-yous") { nav.go(Page.Near(x.chat.id)) } else null,
+            if (x.chat.kind == ChatKind.DIRECT && writable(x)) MenuItem("Listening room", R.drawable.ic_headphones) { nav.go(Page.Listen(x.chat.id)) } else null,
+            if (x.chat.kind != ChatKind.GROUP) MenuItem(if (x.chat.kind == ChatKind.SELF) "Wake me up" else "Wake them up", R.drawable.ic_alarm) { nav.go(Page.Wake(x.chat.id)) } else null,
+            MenuItem("Scheduled messages", R.drawable.ic_later, part = "This chat") { nav.go(Page.Waiting(x.chat.id)) },
+            if (x.chat.kind != ChatKind.SELF) MenuItem(if (muted) "Turn sound back on" else "Mute", if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true } else null,
             MenuItem("Chat details", R.drawable.ic_info) { nav.go(Page.Info(x.chat.id)) },
         ))
     })

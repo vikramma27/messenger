@@ -86,7 +86,7 @@ class AtlasAppTest {
     private fun more(what: String) { rule.tap("More"); rule.tap(what) }
     @Test fun aFindIsOpenedKeptAndLeadsToWhatLiesAround() {
         val f = finds(); open(); rule.tap("Search"); rule.write("Search the atlas", "lighthouse"); val i = f.search("lighthouse", 20).first(); rule.see("FINDS"); rule.tap(f.title(i)); rule.see("From an open collection, not checked by us"); drawn(); rule.shot("atlas-30-find")
-        rule.holds("it is in the travels") { f.id(i) in trail().finds }; rule.tap("Around here"); rule.see("moments"); rule.shot("atlas-31-around"); rule.tap("150 km"); rule.tap("Only new ones"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.holds("it is in the travels") { f.id(i) in trail().finds }; rule.tap("Around here"); rule.see("moments"); rule.shot("atlas-31-around"); rule.tap("150 km"); rule.tap("Only new ones"); androidx.test.espresso.Espresso.pressBack()
         rule.tap("Close the find"); rule.gone("Close the find")
     }
     @Test fun fiveQuestionsArePlayedToTheEnd() {
@@ -106,7 +106,7 @@ class AtlasAppTest {
     }
     @Test fun myTownIsChosenAndKept() {
         open(); rule.tap("Near you"); rule.see("Which town is yours?"); rule.write("Town", "zzzz"); rule.see("This town is not in the list"); rule.write("Town", "Madurai"); rule.tap("Madurai"); rule.see("Around Madurai"); rule.shot("atlas-32-town"); rule.holds("kept") { trail().town?.name == "Madurai" }
-        rule.see("Another town"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.gone("Around Madurai"); rule.tap("Near you"); rule.see("Around Madurai")
+        rule.see("Another town"); androidx.test.espresso.Espresso.pressBack(); rule.gone("Around Madurai"); rule.tap("Near you"); rule.see("Around Madurai")
     }
     @Test fun whatWasOpenedIsWovenAndCanBeEmptied() {
         open(); more("Something new"); rule.see("Checked against"); val n = trail().cards; rule.holds("one card") { trail().cards.size == 1 }; more("Your travels"); rule.see("1 of ${atlas.cards.size} cards"); rule.shot("atlas-33-travels")
@@ -138,7 +138,7 @@ class AtlasAppTest {
         open(); rule.tap("Search"); rule.write("Search the atlas", "zzzz"); rule.see("Nothing in the atlas has this"); rule.write("Search the atlas", "madurai"); val c = atlas.search("madurai").first(); rule.see(c.title); drawn(); rule.shot("atlas-7-search"); rule.tap(c.title); rule.see(c.text)
     }
     @Test fun twoAndThreePlacesOnOneCord() {
-        open(); turnTo(-50); rule.tap("Side by side"); rule.see("Tamil Nadu"); rule.see("Europe"); drawn(); rule.shot("atlas-8-side"); rule.tap("East Asia"); rule.see("East Asia"); rule.shot("atlas-9-three")
+        open(); turnTo(-50); more("Side by side"); rule.see("Tamil Nadu"); rule.see("Europe"); drawn(); rule.shot("atlas-8-side"); rule.tap("East Asia"); rule.see("East Asia"); rule.shot("atlas-9-three")
         rule.tap("East Asia"); rule.tap("Europe"); rule.see("Two places at least"); rule.see("Time wheel"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.see("Card of the day")
         val all = beats(atlas, listOf("ta", "eu", "cn")); assertEquals("none is lost", atlas.cards.count { it.region in listOf("ta", "eu", "cn") }, all.sumOf { it.cards.count { c -> c != null } }); assertTrue(all.zipWithNext().all { (x, y) -> x.at <= y.at })
     }
@@ -176,7 +176,7 @@ class AtlasAppTest {
 
     private fun looks(name: String) {
         fun check(what: String) { drawn(); rule.shot("atlas-$name-$what"); val x = rule.stumbles() + rule.crooked(); assertTrue("$what: " + x.joinToString(), x.isEmpty()) }
-        open(); check("map"); val c = atlas.search("thanjavur").first(); go(Page.Atlas(AtlasSeed.Moment(c.year, c.lat, c.lon, c.id).text())); rule.see(c.text); check("card"); rule.tap("Close the card"); rule.tap("Side by side"); rule.see("Time wheel"); check("side")
+        open(); check("map"); val c = atlas.search("thanjavur").first(); go(Page.Atlas(AtlasSeed.Moment(c.year, c.lat, c.lon, c.id).text())); rule.see(c.text); check("card"); rule.tap("Close the card"); more("Side by side"); rule.see("Time wheel"); check("side")
         go(Page.Atlas()); rule.tap("Search"); rule.see("LOOK FOR"); check("search"); go(Page.Atlas(AtlasSeed.Question(c.id, AtlasSeed.key(), 800).text(), b.id)); rule.see("I say"); check("guess")
     }
     @Test fun looksAsUsual() = looks("usual")

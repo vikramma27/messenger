@@ -65,12 +65,12 @@ class BackWaysTest {
     @Test fun backFromAPageOfMyPageLandsOnMyPage() {
         signedIn()
         rule.tap("You")
-        rule.see("Show my invitation")
+        rule.see("Invite someone")
         assertEquals(Page.You, top())
-        rule.tap("Show my invitation")
+        rule.tap("Invite someone")
         rule.see("Your invitation")
         back()
-        rule.see("Show my invitation")
+        rule.see("Invite someone")
         assertEquals(Page.You, top())
         back()
         rule.see("Chats")
@@ -90,11 +90,11 @@ class BackWaysTest {
     @Test fun myPageComesBackAfterTurningThePhone() {
         signedIn()
         rule.tap("You")
-        rule.tap("Show my invitation")
+        rule.tap("Invite someone")
         rule.activityRule.scenario.recreate()
         rule.see("Your invitation")
         back()
-        rule.see("Show my invitation")
+        rule.see("Invite someone")
         assertEquals(Page.You, top())
     }
 
@@ -102,11 +102,11 @@ class BackWaysTest {
         signedIn()
         contact() // the button for new things shows once there is a chat
         rule.tap("New chat")
-        rule.see("Scan an invitation")
+        rule.see("Scan their invitation")
         rule.tap("Temporary chat")
         rule.see("Temporary group")
         back()
-        rule.see("Scan an invitation")
+        rule.see("Scan their invitation")
         assertEquals(Page.Home, top())
     }
 

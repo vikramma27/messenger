@@ -213,6 +213,7 @@ fun NewSharedSheet(chat: String, start: Int = Shared.LIST, onClose: () -> Unit) 
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say("New", Type.title)
         Segment(listOf("List", "To-do", "Bucket", "Note"), kind) { kind = it }
+        Button("A countdown to a day", kind = Btn.TEXT, icon = R.drawable.ic_cord) { onClose(); nav.go(Page.NewThread(chat)) }
         Say(when (kind) {
             Shared.TODO -> "Things to get done. Everybody in this chat ticks them off and sees who did."
             Shared.BUCKET -> "Things to do one day, together. Each can have its photos, videos and words, and they become a journal."

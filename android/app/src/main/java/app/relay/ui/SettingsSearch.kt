@@ -12,13 +12,15 @@ import app.relay.R
 internal class SettingAt(val title: String, val where: String, val icon: Int, val page: Page, val also: String = "")
 
 internal object SettingsIndex {
+    /** What the games are called elsewhere. */
+    private val GAMES_SAID = mapOf("ludo" to "ludo board dice", "words" to "word guess letters", "beads" to "connect", "pairs" to "memory", "boxes" to "squares", "vannam" to "cards", "carrom" to "board coins")
     private fun part(name: String, where: String, icon: Int, vararg all: Pair<String, String>) = all.map { (t, also) -> SettingAt(t, where, icon, Page.Settings(name), also) }
     val all: List<SettingAt> = part("privacy", "Privacy", R.drawable.ic_shield_person,
-        "Read receipts" to "seen blue ticks double", "Typing" to "writing live letters", "Status" to "online last seen stories", "Hide from screenshots" to "screen capture recent apps", "Private keyboard" to "learn words incognito",
+        "On another call" to "busy occupied hold", "Read receipts" to "seen blue ticks double", "Typing" to "writing live letters", "Hide from screenshots" to "screen capture recent apps", "Private keyboard" to "learn words incognito",
         "Maps" to "location place", "Link previews" to "website picture", "Blocked" to "block person ban", "Delete my account" to "remove leave erase close", "Lock after" to "app lock fingerprint face pin password", "People in a call can record it" to "recording") +
-        part("chats", "Chats", R.drawable.ic_chat_bubble, "Disappearing messages" to "timer vanish delete", "Enter sends" to "return key keyboard", "Swipe messages" to "reply gesture", "Suggest stickers" to "emoji", "Hints" to "games help") +
+        part("chats", "Chats", R.drawable.ic_chat_bubble, "Status" to "online last seen stories", "Disappearing messages" to "timer vanish delete", "Enter sends" to "return key keyboard", "Swipe messages" to "reply gesture", "Suggest stickers" to "emoji", "Hints" to "games help") +
         part("notifications", "Notifications and sounds", R.drawable.ic_notifications, "Notifications" to "alert mute silent popup", "Reactions" to "emoji", "In groups only when I am named" to "mention mute", "On the lock screen" to "preview hide", "Sounds in an open chat" to "tone noise") +
-        part("calls", "Calls", R.drawable.ic_call, "Hide my internet address" to "ip relay", "Calls on the lock screen" to "full screen incoming ring", "Ringtone" to "ring sound music", "Recording calls" to "record", "On another call" to "busy occupied hold") +
+        part("calls", "Calls", R.drawable.ic_call, "Hide my internet address" to "ip relay", "Calls on the lock screen" to "full screen incoming ring", "Ringtone" to "ring sound music", "Recording calls" to "record") +
         part("volume", "Volume", R.drawable.ic_volume_up, "Volume" to "loud quiet sound ring") +
         part("look", "Text size and look", R.drawable.ic_access, "Text size in this app" to "font letters big small", "Wallpaper" to "background picture theme", "Colours" to "dark night black theme light", "Less movement" to "animation motion", "Feel taps" to "vibration haptic") +
         part("storage", "Storage and data", R.drawable.ic_storage, "On Wi-Fi" to "automatic download media", "On mobile data" to "automatic download media", "Always send in HD" to "quality photo video", "Save to the phone's gallery" to "photos album") +
@@ -41,10 +43,13 @@ internal object SettingsIndex {
             SettingAt("Atlas of history", "Worlds", R.drawable.ic_map, Page.Atlas(), "map globe earth time past world country king"),
             SettingAt("Gravity", "Worlds", R.drawable.ic_blur_on, Page.Gravity(), "planets sun space stars solar"),
             SettingAt("Small garden", "Worlds", R.drawable.ic_mood, Page.Garden(), "plant tree flowers zen calm"),
-            SettingAt("Shapes of sound", "Worlds", R.drawable.ic_music_note, Page.Shapes(), "music visual song"),
-        )
+            SettingAt("Shapes of sound", "Worlds", R.drawable.ic_music_note, Page.Shapes(), "music visual song")
+        ) + app.relay.games.gameKinds.map { SettingAt(app.relay.games.gameName(it), "Games", R.drawable.ic_game, Page.NewGame(it), app.relay.games.inShort(it) + " " + (GAMES_SAID[it] ?: "") + " play") }
     /** Nothing tells that there is a hidden vault. */
     private val vault = SettingAt("Vault", "", R.drawable.ic_key, Page.Vault, "private hidden safe pin photos documents")
+
+    /** For the search above the chats, where people look for people: only from three letters on, and only what is called so. */
+    fun among(said: String, hidden: Boolean): List<SettingAt> = if (said.trim().length < 3) emptyList() else find(said, hidden).take(3)
 
     fun find(said: String, hidden: Boolean): List<SettingAt> {
         val q = said.trim().lowercase().split(' ').filter { it.isNotEmpty() }; if (q.isEmpty()) return emptyList()

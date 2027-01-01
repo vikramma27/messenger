@@ -215,14 +215,14 @@ class ScenesTest {
     @Test fun theThreadsOfAFewChatsRunOnToThePencil() {
         look(false)
         meet("Contact"); rule.see("Contact"); rule.waitForIdle(); rule.shot("scene-ends-1")
-        rule.see("Bring somebody in")
+        rule.see("Invite someone")
         meet("Host"); rule.see("Host"); rule.waitForIdle(); rule.shot("scene-ends-2")
-        meet("Guest"); rule.see("Guest"); rule.gone("Bring somebody in"); rule.waitForIdle(); rule.shot("scene-ends-3")
+        meet("Guest"); rule.see("Guest"); rule.gone("Invite someone"); rule.waitForIdle(); rule.shot("scene-ends-3")
         at(Spot.CALLS); rule.waitForIdle()
         at(Spot.CHATS); rule.waitForIdle()
         look(true); rule.waitForIdle(); rule.shot("scene-ends-dark")
         // The decoration takes no touch from what lies below it, and the pencil still opens its sheet.
-        rule.tap("New chat"); rule.see("Show my invitation")
+        rule.tap("New chat"); rule.see("Invite someone")
         assertTrue(rule.words().contains("New group"))
     }
 }

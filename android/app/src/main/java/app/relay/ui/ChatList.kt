@@ -229,7 +229,7 @@ fun ChatList() {
                             }
                         }
                     }
-                    if (few && shown.size <= 2) item("more") { Shelf(R.drawable.ic_person_add, "Bring somebody in", note = "A code or a link for one person") { nav.go(Page.Invite()) } }
+                    if (few && shown.size <= 2) item("more") { Shelf(R.drawable.ic_person_add, "Invite someone", note = "A code or a link for one person") { nav.go(Page.Invite()) } }
                     if (shown.isEmpty()) item("empty") {
                         val rows = 48.dp * (if (locked > 0) 1 else 0) + 48.dp * (if (archived > 0) 1 else 0) // of what stands above it already
                         // A notice at the foot and the button above it cover no word: the page stays above both as long as they are there.
@@ -237,7 +237,7 @@ fun ChatList() {
                         @Composable fun under(most: Dp) = maxOf(placeHigh(most + rows) - rows, 228.dp).let { if (said > 0.dp) maxOf(it - said, minOf(it, 180.dp)) else it }
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
-                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = under(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { if (!hung.isNullOrEmpty()) HungEmpty(hung, { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } else Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = under(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
+                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = under(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { if (!hung.isNullOrEmpty()) HungEmpty(hung, { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } else Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = under(560.dp)), "Invite someone", "Scan their invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
                                 Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = under(460.dp)))
                                 Filter.Later -> Unit
                                 Filter.Groups -> Empty("No groups yet", "Bring up to ${app.relay.core.Engine.MAX_GROUP} people together.", Modifier.heightIn(max = under(520.dp)), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
@@ -258,8 +258,8 @@ fun ChatList() {
         Item("New chat", "With somebody in your circle", R.drawable.ic_chat_bubble) { go(Page.NewChat) }
         Item("New group", "Up to ${app.relay.core.Engine.MAX_GROUP} people", R.drawable.ic_group_add) { go(Page.NewGroup()) }
         Item("Temporary chat", "A group that erases itself on every phone when its time is up", R.drawable.ic_timer) { go(Page.NewGroup(temporary = true)) }
-        Item("Show my invitation", "A code for one person", R.drawable.ic_qr_code) { go(Page.Invite()) }
-        Item("Scan an invitation", null, R.drawable.ic_qr_code_scanner) { go(Page.Scan(Scan.INVITE)) }
+        Item("Invite someone", "A code for one person", R.drawable.ic_qr_code) { go(Page.Invite()) }
+        Item("Scan their invitation", null, R.drawable.ic_qr_code_scanner) { go(Page.Scan(Scan.INVITE)) }
     }
     folder?.let { id -> FolderSheet(folders.find { it.id == id }, all.orEmpty().filter { !it.chat.locked }, inFolders.filter { it.folder == id }.map { it.chat }.toSet(), { if (filter == Filter.In(id)) filter = Filter.All }) { folder = null } }
 }
@@ -332,7 +332,7 @@ private fun HungEmpty(all: List<HungNote>, onScan: () -> Unit, onInvite: () -> U
         Say("No threads yet", Type.headline, Modifier.semantics { heading() })
         if (!low) Say("Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Type.body, Modifier.widthIn(max = 420.dp), Ui.c.text2)
         Button("Invite someone", Modifier.padding(top = if (low) 0.dp else 10.dp).widthIn(max = 420.dp), onClick = onInvite)
-        Button("Scan an invitation", Modifier.widthIn(max = 420.dp), Btn.OUTLINE, onClick = onScan)
+        Button("Scan their invitation", Modifier.widthIn(max = 420.dp), Btn.OUTLINE, onClick = onScan)
     }
 }
 

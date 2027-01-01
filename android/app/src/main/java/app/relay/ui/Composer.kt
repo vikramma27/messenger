@@ -880,11 +880,11 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
             Way("Audio", R.drawable.ic_music_note) { lock.trip(); sound.launch(arrayOf("audio/*")) },
             Way("Poll", R.drawable.ic_ballot) { part = "poll" },
             Way("Event", R.drawable.ic_event) { onClose(); nav.go(Page.Meeting(chat)) },
+            Way("Countdown", R.drawable.ic_cord) { onClose(); nav.go(Page.NewThread(chat)) },
             Way("Sticker", R.drawable.ic_sticker, go = onShelf),
             Way("Drawing", R.drawable.ic_gesture) { onClose(); nav.go(Page.Sketch(chat)) },
             Way("List", R.drawable.ic_checklist) { part = "list" },
             Way("Game", R.drawable.ic_game) { part = "game" },
-            Way("Countdown", R.drawable.ic_schedule) { onClose(); nav.go(Page.NewThread(chat)) },
             Way("Worlds", R.drawable.ic_map) { onClose(); nav.go(Page.Worlds) },
         )
         Say("Send something", Type.headline, Modifier.padding(horizontal = 20.dp).semantics { heading() })

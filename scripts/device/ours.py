@@ -188,7 +188,7 @@ def _ownsound(ear):
 def share():
     """A document and the invitation go to another app: ours is the question, Android's window stays shut."""
     album.push('paper'); album.attach('Document'); album.file_of('Plan for the weekend'); album.maybe('Send', 5); time.sleep(5); hold('Plan for the weekend'); press('Share outside the app'); see('Share with', 15); time.sleep(1.5); _stock(); shot('share-document'); tap('Close', exact=True); time.sleep(1); assert not find('Share with')
-    home(A); e2e.down('Bring somebody in'); tap('Bring somebody in'); see('Your invitation', 15); e2e.down('Send as a link'); tap('Send as a link', exact=True); see('Send the link with', 15); time.sleep(1.5); _stock() # no picture: the page with the invitation is kept from screenshots, and the question over it too
+    home(A); e2e.down('Invite someone'); tap('Invite someone'); see('Your invitation', 15); e2e.down('Send as a link'); tap('Send as a link', exact=True); see('Send the link with', 15); time.sleep(1.5); _stock() # no picture: the page with the invitation is kept from screenshots, and the question over it too
     print('apps:', words()[:30]); tap('Close', exact=True); time.sleep(1); assert not find('Send the link with')
     tap('Send as a link', exact=True); see('Send the link with', 15); time.sleep(1); skip = {'Send the link with', 'Close'}
     app = next(n for n in nodes() if n[0] and n[0] not in skip and n[3][1] > _box('Send the link with')[3]); print('taken:', app[0]); b = app[3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(4); shot('share-other-app')

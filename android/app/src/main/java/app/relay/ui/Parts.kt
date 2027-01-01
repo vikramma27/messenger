@@ -620,7 +620,8 @@ fun Ask(title: String, body: String, yes: String, danger: Boolean = true, no: St
     }
 }
 
-class MenuItem(val text: String, @DrawableRes val icon: Int, val danger: Boolean = false, val onClick: () -> Unit)
+/** [part]: a heading above this row, where a long list is in parts. [note]: what it is, where the name does not say it. */
+class MenuItem(val text: String, @DrawableRes val icon: Int, val danger: Boolean = false, val part: String? = null, val note: String? = null, val onClick: () -> Unit)
 
 @Composable
 fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int = R.drawable.ic_more_vert, tint: Color = Ui.c.text) = Box {
@@ -629,7 +630,8 @@ fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int =
     MenuCloth(open, { open = false }) {
         items.forEach { x ->
             val color = if (x.danger) Ui.c.danger else Ui.c.text
-            MenuRow(x.text, color, { Glyph(x.icon, tint = if (x.danger) color else Ui.c.text2) }) { open = false; x.onClick() }
+            x.part?.let { Say(it, Type.caption, Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp).semantics { heading() }, Ui.c.text3) }
+            MenuRow(x.text, color, { Glyph(x.icon, tint = if (x.danger) color else Ui.c.text2) }, x.note) { open = false; x.onClick() }
         }
     }
 }

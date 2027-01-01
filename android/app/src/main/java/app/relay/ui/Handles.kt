@@ -288,8 +288,8 @@ internal fun MenuCloth(open: Boolean, onClose: () -> Unit, content: @Composable 
 
 /** One entry of a menu. With large letters it may have two lines: then it keeps a distance to the next one. */
 @Composable
-internal fun MenuRow(text: String, color: Color = Ui.c.text, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
+internal fun MenuRow(text: String, color: Color = Ui.c.text, icon: (@Composable () -> Unit)? = null, note: String? = null, onClick: () -> Unit) =
     Row(Modifier.unrolls().fillMaxWidth().sizeIn(minWidth = 148.dp, maxWidth = 300.dp, minHeight = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         icon?.invoke()
-        Say(text, Type.body, Modifier.padding(vertical = 6.dp), color)
+        Column(Modifier.padding(vertical = 6.dp)) { Say(text, Type.body, color = color); if (note != null) Say(note, Type.caption, color = Ui.c.text2) }
     }

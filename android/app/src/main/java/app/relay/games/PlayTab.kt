@@ -80,6 +80,18 @@ fun GameHead(kind: String, line: String) = Dyed(gameDye(kind)) {
 }
 
 /** What a game is about, in one breath. */
+/** What a game is, in the few words that fit under its name. */
+fun inShort(kind: String) = when (kind) {
+    "ludo" -> "Race your pieces home"
+    "words" -> "Find hidden words"
+    "beads" -> "Four in a line"
+    "pairs" -> "Find the pairs"
+    "boxes" -> "Dots and boxes"
+    "vannam" -> "Colours and numbers"
+    "carrom" -> "Carrom"
+    else -> ""
+}
+
 fun about(kind: String) = when (kind) {
     "ludo" -> "Bring your four pieces around the board and home. Landing on somebody sends them back."
     "words" -> "Find four hidden words, one after the other. You guess in turns and see each other's letters."

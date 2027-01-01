@@ -329,7 +329,7 @@ fun FriendLink(invite: Invite, scanned: Boolean = false, onClose: () -> Unit) = 
         val group = invite.group
         if (who == null) { Say("This invitation is for a new account", Type.title, align = TextAlign.Center); Say("You already have one on this phone. Pass the invitation on to the person it is for.", color = Ui.c.text2, align = TextAlign.Center) }
         else if (who == me?.id) Say("This is your own invitation. Somebody else has to scan it.", Type.title, align = TextAlign.Center)
-        else if (!same) { Say("This invitation is for another version of the app", Type.title, align = TextAlign.Center); Say("${invite.who.ifEmpty { "This person" }} uses a different service, so you cannot reach each other. Install the same app on both phones.", color = Ui.c.text2, align = TextAlign.Center); Button("Show my invitation") { onClose(); nav.go(Page.Invite()) } }
+        else if (!same) { Say("This invitation is for another version of the app", Type.title, align = TextAlign.Center); Say("${invite.who.ifEmpty { "This person" }} uses a different service, so you cannot reach each other. Install the same app on both phones.", color = Ui.c.text2, align = TextAlign.Center); Button("Invite someone") { onClose(); nav.go(Page.Invite()) } }
         else if (group != null) {
             Avatar(group, invite.title, null, 72.dp, group = true)
             Say(invite.title.ifEmpty { "A group" }, Type.headline, align = TextAlign.Center)

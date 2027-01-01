@@ -78,6 +78,7 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
     // The list below is asked by itself as soon as a word changes, before this is: it takes the word from here, so that it never puts a new word together with the answer to the last one.
     val words = text; val searched = found.first == words && filed.first == words
     val people = if (text.isBlank()) emptyList() else chats.filter { x -> x.shown.contains(text.trim(), true) || x.contact?.handle?.contains(text.trim().removePrefix("@"), true) == true }
+    val ours by a.engine.settings.collectAsStateWithLifecycle(); val inApp = if (part == 0) remember(text, ours.vaultHidden) { SettingsIndex.among(text, ours.vaultHidden) } else emptyList()
     val faces = remember(chats) { chats.associateBy { it.chat.id } }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val list = rememberLazyListState()
@@ -101,6 +102,7 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
                 item { Section("Chats") }
                 itemsIndexed(people, { _, x -> "c" + x.chat.id }) { i, x -> Box(Modifier.caught(dyeOf(x.chat.id).solid, i, fresh).leads("chat/${x.chat.id}")) { Box(woven()) { ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } } } }
             }
+            if (inApp.isNotEmpty()) { item { Section("In this app") }; itemsIndexed(inApp, { _, x -> "a" + x.title + x.where }) { _, x -> Item(x.title, x.where.ifEmpty { null }, x.icon) { nav.go(x.page) } } }
             if (part == 0 || part == 2) hits.takeIf { it.isNotEmpty() }?.let { some ->
                 val more = some.size > most // one more than shown came back: there are more
                 item { Section(if (more) "Messages, the newest $most" else "Messages") }
@@ -113,7 +115,7 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
                 if (files.size > mostFiles) item { Button("Show more files", Modifier.padding(16.dp), Btn.TONAL) { mostFiles += 200 } }
             }
             val none = (part > 1 || people.isEmpty()) && (part == 1 || part == 3 || hits.isEmpty()) && (part == 1 || part == 2 || files.isEmpty())
-            if (words.isNotBlank() && none && (searched || part == 1)) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp), scene = Bare.LENS) }
+            if (words.isNotBlank() && none && inApp.isEmpty() && (searched || part == 1)) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp), scene = Bare.LENS) }
             if (words.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The service cannot search them.", Modifier.heightIn(max = 360.dp), scene = Bare.LENS) }
         }
     } }

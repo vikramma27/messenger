@@ -184,8 +184,8 @@ class EvenTest {
     @Config(qualifiers = "w320dp-h1900dp-xhdpi") @Test fun theCardOfAGameWithDoubleTextOnTheNarrowestPhone() = games("double-narrow", scale = 2f, wide = (320f - 32f - 14f) * 0.86f)
 
     @Test fun whatBringsSomebodyInStandsInLineWithTheNames() {
-        rule.see("Bring somebody in"); rule.shot("even-list")
-        even("the name of a chat and the row below", box("Contact").left, box("Bring somebody in").left)
+        rule.see("Invite someone"); rule.shot("even-list")
+        even("the name of a chat and the row below", box("Contact").left, box("Invite someone").left)
     }
 
     @Test fun headingsStandInLineWithWhatTheyAreOver() {

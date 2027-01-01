@@ -264,7 +264,7 @@ private fun Landing(l: Live, wide: Boolean) = Box(Modifier.fillMaxSize().clearAn
         }) {
             androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = HEM_ROOM), userScrollEnabled = false) {
                 item { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) { Chip("All", true) { }; Chip("Unread") { }; Chip("Groups") { }; Chip("Folder", icon = R.drawable.ic_add) { } } }
-                item { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = placeHigh(560.dp)), "Invite someone", "Scan an invitation", cord = false, onCord = { top, high -> l.loopTop = top; l.loopHigh = high }) }
+                item { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = placeHigh(560.dp)), "Invite someone", "Scan their invitation", cord = false, onCord = { top, high -> l.loopTop = top; l.loopHigh = high }) }
             }
         }
         val places = listOf(R.drawable.ic_chat_bubble_fill to "Chats", R.drawable.ic_status to "Status", R.drawable.ic_call to "Calls", R.drawable.ic_casino to "Play", R.drawable.ic_assist to "Assistant")

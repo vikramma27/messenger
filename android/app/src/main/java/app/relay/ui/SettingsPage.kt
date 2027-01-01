@@ -190,14 +190,14 @@ private fun PrivacyPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Toggle("Open it from the app's name", "Press the name at the top of your chats for long. The vault then disappears from the menu. This hides the way in. It does not add encryption.", s.vaultHidden) { on -> set { it.copy(vaultHidden = on) } }
     }
     Section("People")
-    Card { Item("Blocked", if (blocked.isEmpty()) "Nobody" else "${blocked.size}", R.drawable.ic_block, enabled = blocked.isNotEmpty()) { list = true } }
+    Card { Item("Blocked", if (blocked.isEmpty()) "Nobody" else "${blocked.size}", R.drawable.ic_block) { list = true } }
     Card { Item("Delete my account", "Removes it from the service and everything from this phone.", R.drawable.ic_delete, danger = true) { end = true } }
 
     if (after) Sheet({ after = false }) { Say("Lock after", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); LOCKS.forEach { (t, n) -> Choice(n, null, s.lockAfter == t) { after = false; set { it.copy(lockAfter = t) } } } }
     if (list) Sheet({ list = false }) {
         Say("Blocked", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         blocked.forEach { p -> PersonRow(p, { Button("Unblock", kind = Btn.TEXT, small = true) { a.run { chats.block(p.id, false) } } }) { list = false; nav.go(Page.Info(p.id)) } }
-        if (blocked.isEmpty()) Say("Nobody is blocked.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
+        if (blocked.isEmpty()) Say("Nobody is blocked. To block somebody, open their chat, touch the name at the top and choose Block.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
     }
     if (end) DeleteAccount { end = false }
 }

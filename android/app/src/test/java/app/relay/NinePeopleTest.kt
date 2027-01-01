@@ -291,7 +291,7 @@ class NinePeopleTest {
     private fun empty() {
         begin(); rule.work { e.tx { put(Contact(id(1), "Guest", "guest_1", bond = Bond.ASKED)) } }
         rule.see("Waiting for Guest"); both("empty-notice", "Waiting for Guest")
-        for (t in listOf("Invite someone", "Scan an invitation")) { rule.see(t); assertTrue("$t is read to its end", rule.uncut(t)) }
+        for (t in listOf("Invite someone", "Scan their invitation")) { rule.see(t); assertTrue("$t is read to its end", rule.uncut(t)) }
         rule.work { e.tx { put(Contact(id(2), "Player", "guest_2", bond = Bond.ASKING, hello = "We met at the lake on Sunday.")); put(Contact(id(3), "Host", "guest_3", bond = Bond.ASKING)) } }
         go(Page.Asked); rule.see("Accept"); both("asked", "Accept")
     }

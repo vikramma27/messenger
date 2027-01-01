@@ -82,7 +82,7 @@ internal object AtlasStore {
     /** Fills the corners, then lets the dye run: three times a mean of the neighbours is as good as a true blur. */
     internal fun dyed(s: AtlasShape): AtlasDyed {
         val line = AtlasLine(0, s.points); val w = line.right - line.left; val h = line.low - line.top
-        val soft = (sqrt(w * h) * 0.07f).coerceIn(0.18f, 1.6f); val fine = (90f / max(w, h)).coerceIn(2.5f, 16f); val rim = soft * 2.2f
+        val soft = (sqrt(w * h) * 0.07f).coerceIn(0.45f, 1.6f); val fine = (90f / max(w, h)).coerceIn(2.5f, 16f); val rim = soft * 2.2f
         val left = line.left - rim; val top = line.top - rim; val nx = ceil((w + 2 * rim) * fine).toInt(); val ny = ceil((h + 2 * rim) * fine).toInt()
         var a = FloatArray(nx * ny); val n = s.points.size / 2; val cuts = FloatArray(n)
         var sx = 0f; var sy = 0f; for (i in 0 until n) { sx += s.points[2 * i]; sy += s.points[2 * i + 1] }

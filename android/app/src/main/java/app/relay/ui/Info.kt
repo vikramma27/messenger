@@ -325,6 +325,12 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
     fun save(to: Long?) = a.run { engine.save { it.copy(saveChats = if (to == null) it.saveChats - x.chat.id else it.saveChats + (x.chat.id to to)) } }
     val copy = app.relay.work.rememberMayCopy { save(a.engine.now()) }
     val muted = x.chat.mutedUntil > now
+    if (x.chat.kind == ChatKind.DIRECT) { Section("Together"); Card {
+        Item("Between you two", "Good morning, support, thank-yous", R.drawable.ic_favorite) { nav.go(Page.Near(x.chat.id)) }; Line()
+        Item("Lists, notes and reminders", "The same on both phones", R.drawable.ic_checklist) { nav.go(Page.Together(x.chat.id)) }; Line()
+        if (writable(x)) { Item("Listening room", "Hear the same song at the same time", R.drawable.ic_headphones) { nav.go(Page.Listen(x.chat.id)) }; Line() }
+        Item("Wake them up", "An alarm on their phone, if they allow it", R.drawable.ic_alarm) { nav.go(Page.Wake(x.chat.id)) }
+    } }
     Section("This chat")
     Column(Modifier.padding(horizontal = 20.dp)) { Swatches(LocalLooks.current.dye(x.chat.id), "Colour on your devices") { n -> a.run { chats.change(x.chat.id) { it.copy(dye = n) } } } }
     Card {

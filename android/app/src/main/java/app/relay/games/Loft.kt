@@ -256,6 +256,7 @@ private fun Flag(kind: String, broad: Boolean, modifier: Modifier, down: () -> F
         } } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Emblem(kind, emblem, ink, dye, play)
             Whole(gameName(kind), Type.title, Modifier.padding(top = if (large) 10.dp else 6.dp), ink)
+            Say(inShort(kind), Type.caption, color = ink, align = androidx.compose.ui.text.style.TextAlign.Center)
             Say(crowd(kind), Type.caption, color = ink, lines = 1)
         }
     }
