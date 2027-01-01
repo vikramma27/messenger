@@ -9,8 +9,6 @@ import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Answer
 import app.relay.core.Event
-import app.relay.core.NudgeMark
-import app.relay.core.Nudges
 import app.relay.core.Phone
 import app.relay.core.Preview
 import app.relay.core.Relay
@@ -36,7 +34,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /** What became of a reminder or a wake-up, in the app: wiped out of the notifications on one phone, told on the other, and rung once more. */
@@ -74,8 +71,13 @@ class ToldAppTest {
         val id = soon(b, bench.phone); rule.work { e.together.plan(System.currentTimeMillis()) }
         val at = e.dao.nudge(id)!!.next; rule.work { Rings.ring(bench, e, at) }; assertNotNull(note(Rings.tag(id))); waitFor("rang") { theirs(id)?.state == Answer.RANG }; return id
     }
-    /** What the phone of the Host tells about a reminder of mine. */
-    private fun says(id: String, state: Int, ago: Long = 0) = rule.work { val n = b.e.dao.nudge(id)!!; val s = Nudges.slot(n.start, n.clock.single()); e.tx { with(e.together) { mark(b.id, b.id, NudgeMark(id, n.at, s, state, e.now() - ago, 0, ZoneId.systemDefault().id, 0)) } } }
+    /** The Host does this with a reminder of mine, on their phone. */
+    private fun does(id: String, state: Int) = rule.work {
+        val t = b.e.together
+        if (state == Answer.RANG) { t.plan(System.currentTimeMillis()); val at = b.e.dao.nudge(id)!!.next; t.rung(t.due(at).single { it.nudge.id == id }, true, at) }
+        else { val slot = b.e.dao.nudge(id)!!.rang; if (state == Answer.DONE) t.answer(id, slot, state) else t.noticed(id, slot, state) }
+        until("heard") { e.tx { seenOf(id).find { it.who == b.id } }?.state == state }
+    }
 
     /** The owner's case, on the phone that is reminded: swiped away or taken with "Clear all", and the one who set it hears it. */
     @Test fun wipedOutOfTheNotificationsIsTold() {
@@ -93,10 +95,10 @@ class ToldAppTest {
 
     /** On the phone of the one who set it: each word as a note, the newest in the place of the one before, and a way to ring once more. */
     @Test fun theNewsAndOnceMore() {
-        val id = soon(bench.phone, b); says(id, Answer.RANG); says(id, Answer.WIPED); waitFor("told") { title(id) == "Host wiped your reminder away" }
+        val id = soon(bench.phone, b); does(id, Answer.RANG); does(id, Answer.WIPED); waitFor("told") { title(id) == "Host wiped your reminder away" }
         assertTrue(text(id), "Take the tablets" in text(id) && "No answer yet" in text(id)); assertEquals(listOf("Remind again"), buttons(id).map { it.title.toString() })
         go(Page.Nudge(b.id, id)); rule.see("Wiped away at"); rule.see("Remind again now"); rule.see("Only if it is not done"); rule.shot("told/3-sender"); waitFor("read on its page: the note goes") { note(Notifier.NUDGED + id) == null }
-        rule.runOnUiThread { rule.activity.nav!!.home() }; says(id, Answer.SEEN); waitFor("opened") { title(id) == "Host opened your reminder" }; says(id, Answer.DONE); waitFor("done") { title(id) == "Host: done" }; assertTrue(buttons(id).isEmpty()); assertEquals("one note, not three", 1, notes.activeNotifications.count { it.tag.orEmpty().startsWith(Notifier.NUDGED) })
+        rule.runOnUiThread { rule.activity.nav!!.home() }; does(id, Answer.SEEN); waitFor("opened") { title(id) == "Host opened your reminder" }; does(id, Answer.DONE); waitFor("done") { title(id) == "Host: done" }; assertTrue(buttons(id).isEmpty()); assertEquals("one note, not three", 1, notes.activeNotifications.count { it.tag.orEmpty().startsWith(Notifier.NUDGED) })
     }
 
     @Test fun remindAgainFromTheNote() {
@@ -106,7 +108,7 @@ class ToldAppTest {
 
     /** Nobody answers, and no word at all; the alarm of this phone looks after it by itself. */
     @Test fun silenceIsToldByItself() {
-        val id = soon(bench.phone, b); says(id, Answer.RANG, ago = 16 * 60_000L); rule.work { app.relay.work.Timers.missed(bench, e) }
+        val id = soon(bench.phone, b); does(id, Answer.RANG); rule.work { e.tx { seenOf(id).single { it.who == b.id }.let { put(it.copy(stateAt = it.stateAt - 16 * 60_000L)) } }; app.relay.work.Timers.missed(bench, e) }
         waitFor("left lying") { title(id) == "Host has not answered your reminder" }; assertEquals(listOf("Remind again"), buttons(id).map { it.title.toString() })
         rule.work { bench.graph.notifier.nudged(e, Event.Nudged(id, listOf(b.id), Told.NO_WORD)) }; assertEquals("No word from the phone of Host", title(id)); assertTrue(buttons(id).isEmpty())
         rule.work { bench.graph.notifier.nudged(e, Event.Nudged(id, listOf(b.id, "x"), Told.QUIET)) }; assertEquals("2 people have not answered your reminder", title(id))
@@ -114,7 +116,7 @@ class ToldAppTest {
 
     /** A hidden chat and "show nothing" name nobody, and no button leads out of a hidden chat. */
     @Test fun hiddenNamesNobody() {
-        val id = soon(bench.phone, b); says(id, Answer.WIPED); waitFor("told") { title(id) != null }
+        val id = soon(bench.phone, b); does(id, Answer.RANG); does(id, Answer.WIPED); waitFor("told") { title(id) != null }
         rule.work { e.chats.change(b.id) { it.copy(locked = true) } }; waitFor("the one that stands there is emptied") { title(id) == "About a reminder" }
         rule.work { bench.graph.notifier.nudged(e, Event.Nudged(id, listOf(b.id), Answer.WIPED)) }; assertEquals("Your contact wiped your reminder away", title(id)); assertEquals("", text(id)); assertTrue(buttons(id).isEmpty())
         rule.work { e.chats.change(b.id) { it.copy(locked = false) }; e.save { it.copy(preview = Preview.NAME) }; bench.graph.notifier.nudged(e, Event.Nudged(id, listOf(b.id), Answer.WIPED)) }; assertEquals("Host wiped your reminder away", title(id)); assertTrue("Take the tablets" !in text(id))

@@ -128,7 +128,7 @@ class ToldTest {
 
     /** In a group: two did not answer, and that is one piece of news. */
     @Test fun aGroupIsOnePieceOfNews() = runBlocking {
-        val (a, b) = pair(); val c = person("Player"); befriend(a, c); val g = a.e.groups.create("Trip", listOf(b.id, c.id)); until("both in it") { b.e.dao.chat(g) != null && c.e.dao.chat(g) != null }
+        val (a, b) = pair(); val c = person("Player"); befriend(a, c); val g = a.e.chats.createGroup("Trip", listOf(b.id, c.id)); until("both in it") { b.e.dao.chat(g) != null && c.e.dao.chat(g) != null }
         val id = soon(a, g, listOf(b, c)); ring(b, id); ring(c, id); until("rang") { a.mark(id, b)?.state == Answer.RANG && a.mark(id, c)?.state == Answer.RANG }
         val late = maxOf(a.mark(id, b)!!.stateAt, a.mark(id, c)!!.stateAt) + Together.SILENCE; val x = a.e.together.quiet(late).single(); assertEquals(setOf(b.id, c.id), x.who.toSet())
         b.e.together.answer(id, b.mark(id, b)!!.slot, Answer.DONE); until("done") { a.mark(id, b)?.state == Answer.DONE }; assertTrue(a.e.together.ringAgain(id)); until("only who has not answered") { c.e.dao.nudge(id)!!.snooze > 0 }; Thread.sleep(400); assertEquals(0L, b.e.dao.nudge(id)!!.snooze)
