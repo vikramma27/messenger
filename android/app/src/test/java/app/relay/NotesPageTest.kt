@@ -196,6 +196,9 @@ class NotesPageTest {
     @Test fun aLongPressOnTheAppsSignLeadsToANewNote() {
         rule.holds("the way is offered") { ShortcutManagerCompat.getDynamicShortcuts(bench).any { it.id == "note" && it.shortLabel == "New note" } }
         rule.holds("the atlas too") { ShortcutManagerCompat.getDynamicShortcuts(bench).any { it.id == "atlas" && it.intent.data?.schemeSpecificPart == "atlas" } }
+        // Android lays a white circle under it: a white drawing alone was not seen at all
+        val sign = bench.graph.notifier.atlas(); val dots = (0 until sign.width step 4).flatMap { x -> (0 until sign.height step 4).map { y -> sign.getPixel(x, y) } }
+        assertTrue("its ground is not white", dots.count { it == 0xFF066FB0.toInt() } > dots.size / 3); assertTrue("the drawing is on it", dots.count { it == -1 } > dots.size / 50)
         val way = ShortcutManagerCompat.getDynamicShortcuts(bench).first { it.id == "note" }
         rule.arrives(Intent(way.intent)); rule.see("A cloth only you can see")
         rule.holds("ready to write") { rule.onAllNodes(hasContentDescription("Message")).fetchSemanticsNodes(false).any { it.config.getOrNull(SemanticsProperties.Focused) == true } }

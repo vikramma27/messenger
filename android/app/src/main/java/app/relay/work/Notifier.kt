@@ -25,6 +25,7 @@ import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.relay.ui.PATCH_WORDS
 import app.relay.ui.minuteWords
@@ -349,7 +350,7 @@ class Notifier(private val graph: Graph) {
         offering.withLock {
             val me = e.me.value?.id
             if (me != null && e.tx { chat(me)?.locked } != true && ShortcutManagerCompat.getDynamicShortcuts(app).none { it.id == NOTE }) ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, NOTE).setShortLabel("New note").setLongLabel("New note to self").setIntent(intent("note")).setIcon(IconCompat.createWithBitmap(patch())).setRank(0).build())
-            if (me != null && ShortcutManagerCompat.getDynamicShortcuts(app).none { it.id == ATLAS }) ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, ATLAS).setShortLabel("Atlas of history").setIntent(intent("atlas")).setIcon(IconCompat.createWithResource(app, R.drawable.ic_map)).setRank(1).build())
+            if (me != null && ShortcutManagerCompat.getDynamicShortcuts(app).none { it.id == ATLAS }) ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, ATLAS).setShortLabel("Atlas of history").setIntent(intent("atlas")).setIcon(IconCompat.createWithBitmap(atlas())).setRank(1).build())
         }
     }
 
@@ -363,6 +364,14 @@ class Notifier(private val graph: Graph) {
         for (r in 0 until n) c.drawLine(off - cell * 0.6f, off + r * cell, off + cell * 4.6f, off + r * cell, p)
         p.strokeWidth = 15f
         for (i in 0 until n) { p.color = listOf(0xFFBF3D24, 0xFFB73E69, 0xFFBF3D24, 0xFF066FB0, 0xFFBF3D24)[i].toInt(); for (r in 0 until n) if ((r + i) and 1 == 0) c.drawLine(off + i * cell, off + r * cell - cell * 0.36f, off + i * cell, off + r * cell + cell * 0.36f, p) }
+        return out
+    }
+
+    /** The sign of the atlas on a ground of its own: the drawing is white, and so is the circle Android lays under it. */
+    internal fun atlas(): Bitmap {
+        val side = 192; val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888); val c = Canvas(out)
+        c.drawCircle(side / 2f, side / 2f, side / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF066FB0.toInt() })
+        ContextCompat.getDrawable(app, R.drawable.ic_map)?.run { setBounds(side / 4, side / 4, side * 3 / 4, side * 3 / 4); draw(c) }
         return out
     }
 
