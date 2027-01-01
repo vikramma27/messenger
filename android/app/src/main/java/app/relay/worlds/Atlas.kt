@@ -231,7 +231,7 @@ internal fun AtlasSources(c: AtlasCard) {
 }
 
 @Composable
-internal fun AtlasRow(c: AtlasCard, read: Boolean = false, onOpen: () -> Unit) = Item(c.title, "${c.date} · ${c.place}" + if (read) " · read" else "", front = { AtlasKnot(c.kind, 24) }, onClick = onOpen)
+internal fun AtlasRow(c: AtlasCard, read: Boolean = false, onOpen: () -> Unit) = Item(c.title, "${c.date} · ${c.place}" + if (read) " · read" else "", front = { androidx.compose.foundation.layout.Box(Modifier.size(30.dp), Alignment.Center) { AtlasKnot(c.kind, 24) } }, onClick = onOpen)
 
 @Composable
 private fun AtlasSearch(all: Atlas, finds: app.relay.core.AtlasFinds?, onFind: (Int) -> Unit, onClose: () -> Unit, onPick: (AtlasCard) -> Unit) = Sheet(onClose) {

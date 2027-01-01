@@ -144,6 +144,7 @@ class ScenesTest {
         rule.work { until("connected") { e.online.value == Online.ON } } // "Not connected" stands above the games otherwise and pushes this cloth behind the bar: the finger would open Status
         rule.mainClock.autoAdvance = false
         at(Spot.PLAY); rule.waitForIdle(); rule.mainClock.advanceTimeBy(700)
+        rule.onAllNodes((hasText("Homeward") or hasContentDescription("Homeward")) and hasClickAction()).onLast().performScrollTo(); rule.mainClock.advanceTimeBy(300)
         rule.onAllNodes((hasText("Homeward") or hasContentDescription("Homeward")) and hasClickAction()).onLast().performClick()
         rule.mainClock.autoAdvance = true; rule.waitForIdle()
         assertEquals("the finger was on the cloth, not on the bar", Spot.PLAY, nav.tab)

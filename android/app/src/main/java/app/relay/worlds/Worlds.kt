@@ -59,7 +59,10 @@ fun WorldsPage() {
 /** The doors to the worlds on the page for playing: the atlas large, with the card of this day, and the others beside each other. [moves]: false while they are scrolled away. */
 @Composable
 fun WorldDoors(moves: Boolean) {
-    val nav = LocalNav.current; val t = endless(1f, 90_000, "doors", moves); val kept = rememberAtlas(); val day = remember(kept) { kept?.atlas?.ofDay(java.time.LocalDate.now()) }
+    val nav = LocalNav.current; val run = remember { androidx.compose.animation.core.Animatable(0f) }; val still = Ui.still
+    // The scenes play for half a minute after one has come, then they rest: a page that is only lying open draws nothing.
+    androidx.compose.runtime.LaunchedEffect(moves, still) { if (moves && !still) run.animateTo(run.value + 1f / 3, androidx.compose.animation.core.tween(30_000, easing = androidx.compose.animation.core.LinearEasing)) }
+    val t = { run.value % 1f }; val kept = rememberAtlas(); val day = remember(kept) { kept?.atlas?.ofDay(java.time.LocalDate.now()) }
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
         WorldGate("Atlas of history", day?.let { "Today: ${it.title}, ${it.date}" } ?: "Turn the years and watch the map", R.drawable.ic_map, 4, Modifier, t, DrawScope::atlasScene) { nav.go(Page.Atlas()) }

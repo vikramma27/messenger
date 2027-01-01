@@ -111,7 +111,7 @@ internal fun nearCards(all: Atlas, lat: Float, lon: Float, km: Float): List<Atla
 
 @Composable
 internal fun AtlasFindRow(all: AtlasFinds, i: Int, read: Boolean, onOpen: () -> Unit) =
-    Item(all.title(i), all.date(i) + all.about(i).let { if (it.isEmpty()) "" else " · $it" } + if (read) " · read" else "", front = { Box(Modifier.size(24.dp), Alignment.Center) { AtlasKnot(all.kind(i), 18) } }, onClick = onOpen)
+    Item(all.title(i), all.date(i) + all.about(i).let { if (it.isEmpty()) "" else " · $it" } + if (read) " · read" else "", front = { Box(Modifier.size(30.dp), Alignment.Center) { AtlasKnot(all.kind(i), 18) } }, onClick = onOpen)
 
 /** What happened around one place, from the oldest time until now; what was not read yet can stand alone. [town]: null while none was chosen. */
 @Composable

@@ -386,7 +386,7 @@ private fun AtlasKnots(d: AtlasDesk, seen: AtlasSeen, c: Palette, dp: Float, hid
         for (i in 0 until seen.n) { if (room.n == 8) break; val k = seen.card[i]!!; if (seen.near[i] < 0.35f || k === d.chosen && (d.covered > 0f || d.aside > 0f)) continue
             val t = letters.card(k); val w = t.size.width; val h = t.size.height; var x = seen.x[i] + 14 * dp; if (x + w > size.width - d.aside - 4 * dp) x = seen.x[i] - 14 * dp - w; val y = seen.y[i] - h / 2; if (x < 0 || y < 0 || y + h > size.height - d.covered) continue
             if (!room.free(x, y, w, h, seen, i, dp)) continue
-            room.take(x, y, w.toFloat(), h.toFloat()); behind(x, y, w, h, seen.near[i]); drawText(t, ink, Offset(x, y), alpha = seen.near[i], shadow = halo) }
+            room.take(x, y, w.toFloat(), h.toFloat()); behind(x, y, if (night) (0 until t.lineCount).maxOf { t.getLineRight(it) }.roundToInt() else w, h, seen.near[i]); drawText(t, ink, Offset(x, y), alpha = seen.near[i], shadow = halo) }
         // The names of the realms take what room is left: in the middle, or a line above or below it.
         for (i in d.kept.realms.indices) { val q = d.kept.realms[i]; val a = strength(d.place, q.shape.from, q.shape.to); if (a < 0.3f) continue
             b.put(q.midX, q.midY); val front = b.front; if (front < 0.5f) continue; val mx = b.x; val my = b.y; if (mx < 0 || my < 0 || mx > size.width - d.aside || my > size.height - d.covered) continue
