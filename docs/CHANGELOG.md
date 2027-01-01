@@ -14,6 +14,10 @@ The settings can be searched, also by other words: "blue ticks" leads to read re
 
 Easier to find your way: each game says in a few words what it is, the menu of a chat is in three parts, a contact's page leads to the morning greetings, the listening room and the alarm for the two of you, a countdown has its own picture beside the events, and inviting somebody has one name everywhere. On a phone turned on its side every place and the way to the settings are in reach. With very large letters no word under the things to send breaks in two. A word chain starts from the page for playing too, "Show voice messages as text" and the suggested words stand under Chats in the settings, and before a call the app says when the phone has no connection.
 
+Reminders and wake-ups tell you what became of them. When you remind somebody, you hear whether they opened it, wiped it away with their other notifications, put it off or did it, whether nobody answers for a quarter of an hour, and when no word comes from their phone at all. One touch lets it ring once more. For each reminder you choose how much you want to hear. A wake-up tells each step too: it rings, was opened or wiped away, they are getting up, sleep on, or are awake.
+
+It is fair to both: whoever is reminded reads on the reminder what is told, and with read receipts off only answers are told. Android does not say whether somebody looked at a notification, so the app does not claim it. A reminder that was opened or wiped away can be answered inside the app.
+
 ## 2.0.0, 1 January 2027
 
 Stickers: 128 new ones with people and doodles who say everyday words in Tamil, Tanglish, Hindi and English, and 109 emoji that move. 768 more lie in 17 packs on our website and come when you load them. The search understands Tamil and Hindi words for all of them.

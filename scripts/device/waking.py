@@ -1,4 +1,4 @@
-"""One person wakes the other, with the real alarm clock of the phone: STEPS="e2e:connect waking:asked,rings,unheard,speech,restart".
+"""One person wakes the other, with the real alarm clock of the phone: STEPS="e2e:connect waking:asked,rings,unheard,told,speech,restart".
 A sleeps, B wakes. The minutes are real ones."""
 import re, time
 import emu, e2e
@@ -21,6 +21,29 @@ def page(pkg, who):
 def latest():
     """Touches the newest wake-up of the chat: older ones stand above it."""
     b = max((n for n in nodes() if n[0] and 'wakes you' in n[0]), key=lambda n: n[3][1])[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1)
+def typed(due):
+    """A time of day by its figures, in the app's own clock."""
+    want = clock(due).split(':'); tap('Type it', exact=True); time.sleep(1)
+    for k, x in enumerate(want): # the first field is the hour, the second the minute
+        n = sorted((n for n in nodes() if 'EditText' in (n[4] or '')), key=lambda n: n[3][0])[-2:][k][3]; sh(f'input tap {(n[0]+n[2])//2} {(n[1]+n[3])//2}'); time.sleep(.4); sh('input keyevent 123 67 67'); sh(f'input text {x}'); time.sleep(.5)
+    hide(); tap(f'Choose {want[0]}:{want[1]}'); time.sleep(1)
+def told():
+    """B reminds A. A wipes it away with the phone's own "Clear all": B hears it, lets it ring once more, and hears that it was opened and done."""
+    sh('settings put system time_12_24 24'); page(B, 'Local User'); tap('Lists, notes and reminders'); time.sleep(1.5); tap('New reminder' if find('New reminder') else 'Reminder'); time.sleep(1.2)
+    write('Remind of', 'Water the plants'); hide(); due = (now() // 60 + 3) * 60; e2e.down('Other time'); tap('Other time'); time.sleep(1.2); typed(due); shot('told-1-set'); tap('Set the reminder'); see('Water the plants', 20)
+    sh('input keyevent 3'); sh('cmd statusbar expand-notifications'); time.sleep(1); wipe(); until('it rings', lambda: 'reminds you' in notes(A), 260); print('rang', now() - due, 's after its minute')
+    sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('told-2-rings'); wipe(); assert 'reminds you' not in notes(A), 'it still stands there'
+    until('B hears that it was wiped away', lambda: 'wiped your reminder away' in notes(B), 60); sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('told-3-news'); tap('wiped your reminder away'); see('Wiped away at', 20); shot('told-4-page')
+    e2e.down('Remind again now'); tap('Remind again now'); sh('input keyevent 3'); until('it rings once more', lambda: 'reminds you' in notes(A), 60)
+    sh('cmd statusbar expand-notifications'); time.sleep(1.5); tap('reminds you'); see('In 10 minutes', 20); time.sleep(1); shot('told-5-opened'); until('B hears that it was opened', lambda: 'opened your reminder' in notes(B), 60)
+    tap('Done', exact=True); until('B hears that it is done', lambda: 'Local User: done' in notes(B), 60); sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('told-6-done'); sh('cmd statusbar collapse')
+def wipe():
+    """Everything that can be wiped goes, by the button of the phone itself; it stands below the last note."""
+    for _ in range(6):
+        for w in ('Clear all', 'CLEAR ALL', 'Clear all notifications.'):
+            if find(w, exact=True): tap(w, exact=True); time.sleep(2); sh('cmd statusbar collapse'); return
+        w, h = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups()); sh(f'input swipe {w//2} {h*3//5} {w//2} {h//5} 300'); time.sleep(1)
+    print('   nothing to clear:', words()[:20]); sh('cmd statusbar collapse')
 def ask(minutes, words_='The train goes at seven', kind=None):
     """B asks A for a time some minutes from now, and A says yes. Gives the moment."""
     sh('settings put system time_12_24 24'); page(B, 'Local User'); tap('Wake them up'); time.sleep(1.5); shot('waking-1-new')
