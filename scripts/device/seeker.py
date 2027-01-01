@@ -230,9 +230,9 @@ def wide():
         home(A); s(tag + '-1-list'); chat(); s(tag + '-2-chat'); emu.tapif('Attach', exact=True); s(tag + '-3-attach'); back(); emu.tapif('More', exact=True); s(tag + '-4-menu'); back(); home(A)
         tap('Play', exact=True); s(tag + '-5-play'); tap('Calls', exact=True); s(tag + '-6-calls'); tap('Chats', exact=True)
         if emu.tapif('You', exact=True): s(tag + '-7-you'); back()
-    sh('settings put system accelerometer_rotation 0'); sh('wm set-user-rotation lock 1'); sh('settings put system user_rotation 1'); time.sleep(3); round_('land')
-    sh('wm set-user-rotation lock 0'); sh('settings put system user_rotation 0'); sh('wm size 1600x2560; wm density 320'); time.sleep(5); round_('tab')
-    sh('wm set-user-rotation lock 1'); sh('settings put system user_rotation 1'); time.sleep(4); round_('tabland'); sh('wm set-user-rotation lock 0'); sh('settings put system user_rotation 0; wm size reset; wm density reset')
+    sh('settings put system accelerometer_rotation 0'); sh('wm user-rotation lock 1'); sh('settings put system user_rotation 1'); time.sleep(3); round_('land')
+    sh('wm user-rotation lock 0'); sh('settings put system user_rotation 0'); sh('wm size 1600x2560; wm density 320'); time.sleep(5); round_('tab')
+    sh('wm user-rotation lock 1'); sh('settings put system user_rotation 1'); time.sleep(4); round_('tabland'); sh('wm user-rotation lock 0'); sh('settings put system user_rotation 0; wm size reset; wm density reset')
 
 # ---------------------------------------------------------------- pages that the album may leave out
 def tour():
