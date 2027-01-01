@@ -48,8 +48,8 @@ class AtlasFinds private constructor(val size: Int, private val years: ShortArra
     }
 
     companion object {
-        /** 1400 is the last year of the 14th century; 601 BC, written for a hundred years, stands for the 6th. */
-        internal fun century(y: Int): String { val n = if (y > 0) (y + 99) / 100 else (-y - 1 + 99) / 100; val c = n.coerceAtLeast(1)
+        /** 1400 is the last year of the 14th century, 600 BC the first of the 6th. */
+        internal fun century(y: Int): String { val c = (kotlin.math.abs(y) + 99) / 100
             val end = if (c % 100 in 11..13) "th" else when (c % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }; return "$c$end century" + if (y < 0) " BC" else "" }
 
         fun read(packed: ByteArray): AtlasFinds {
