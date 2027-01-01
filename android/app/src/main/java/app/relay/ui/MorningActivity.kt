@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import app.relay.core.Engine
 import app.relay.core.Step
 import app.relay.graph
+import app.relay.core.Woken
 import app.relay.work.Morning
 import app.relay.work.MorningVoice
 import app.relay.work.Timers
@@ -65,7 +66,8 @@ class MorningActivity : ComponentActivity() {
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); act(i) }
 
     private fun act(i: Intent?) {
-        val come = i?.action == Morning.COME; i?.action = null
+        val come = i?.action == Morning.COME; val look = i?.action == Morning.LOOK; i?.action = null
+        if (look) lifecycleScope.launch { val e = graph.ready(); Morning.now.value?.let { e.wakes.noticed(it, Woken.SEEN, Morning.clock()); e.kick() } }
         if (come) lifecycleScope.launch { val e = graph.ready(); Morning.now.value?.let { MorningVoice.accept(e, it); Timers.plan(applicationContext, e) } }
     }
 

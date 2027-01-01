@@ -37,13 +37,21 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import app.relay.R
 import app.relay.core.Answer
 import app.relay.core.ChatKind
 import app.relay.core.ListRow
 import app.relay.core.Nudge
 import app.relay.core.NudgeSeen
+import app.relay.core.NudgeTell
+import app.relay.core.Told
+import app.relay.work.Notifier
+import app.relay.work.Rings
+import app.relay.core.mayAgain
 import app.relay.core.Nudges
 import app.relay.core.Repeat
 import app.relay.core.Shared
@@ -89,6 +97,55 @@ fun whenWords(c: android.content.Context, repeat: Int, days: Int, start: Long, e
     return "$how at $at$until"
 }
 
+/** The title of the news about a reminder: what [who] did with it, or that nothing was heard. Only what the phones said: whether somebody looked at it, Android does not know. */
+fun nudgedTitle(what: Int, who: String, several: Boolean = false): String = when (what) {
+    Answer.DONE -> "$who: done"
+    Answer.LATER -> "$who put it off by 10 minutes"
+    Answer.SEEN -> "$who opened your reminder"
+    Answer.WIPED -> "$who wiped your reminder away"
+    Answer.UNSHOWN -> "Your reminder could not show for $who"
+    Answer.RANG -> "Your reminder rings for $who now"
+    Told.OFF -> "$who turned your reminder off"
+    Told.NO_WORD -> if (several) "No word from the phones of $who" else "No word from the phone of $who"
+    else -> if (several) "$who have not answered your reminder" else "$who has not answered your reminder"
+}
+
+/** What is to be known beside the title. */
+fun nudgedNote(c: android.content.Context, what: Int, s: NudgeSeen?): String? = when (what) {
+    Answer.DONE -> s?.let { "At ${clock(c, it.stateAt)}" }
+    Answer.SEEN, Answer.WIPED -> "No answer yet"
+    Answer.UNSHOWN -> "Their phone does not let it"
+    Told.QUIET -> s?.let { "It rang at ${clock(c, it.stateAt)}" }
+    Told.NO_WORD -> "Their phone may be off or without a network"
+    else -> null
+}
+
+/** A reminder that rang here and has no answer yet: the two answers of its notification, for whoever opened it or wiped it away. */
+@Composable
+private fun RangHere(n: Nudge, s: NudgeSeen) {
+    val a = LocalActs.current; val c = LocalContext.current
+    Column(Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+        Say("Rang at ${minuteWords(c, Nudges.minute(s.slot))}", Type.label)
+        Say(n.text, Type.body)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            Button("Done", Modifier.weight(1f), small = true, icon = R.drawable.ic_check) { a.run { Rings.answer(c, engine, n.id, s.slot, true) } }
+            Button("In 10 minutes", Modifier.weight(1f), small = true, kind = Btn.TONAL) { a.run { Rings.answer(c, engine, n.id, s.slot, false) } }
+        }
+    }
+}
+
+/** What waits for an answer of [me] among [seen]: a day long, then it is over. */
+private fun waiting(n: Nudge, seen: List<NudgeSeen>, me: String): NudgeSeen? =
+    if (n.gone || n.maker == me || !n.forMe(me)) null else seen.find { it.nudge == n.id && it.who == me && it.state in Answer.OPEN && System.currentTimeMillis() - it.stateAt < 24 * 3_600_000L }
+
+/** While the page is before somebody's eyes, what rang counts as opened. */
+@Composable
+private fun Looked(chat: String, id: String?, rang: Any) {
+    val a = LocalActs.current
+    val there = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(chat, id, rang, there) { if (there) a.run { engine.together.looked(chat, id) } }
+}
+
 /**
  * What the one who set a reminder knows about one person's phone: whether it arrived, how the last time went, and what keeps
  * it from ringing. Only what that phone said: nothing is guessed.
@@ -109,6 +166,8 @@ fun answerWords(c: android.content.Context, n: Nudge, s: NudgeSeen?, myOffset: I
             Answer.RANG -> out += "Rang at $due, not answered yet"
             Answer.DONE -> out += "Done for $due, at ${clock(c, s.stateAt)}"
             Answer.LATER -> out += "Put off by 10 minutes at ${clock(c, s.stateAt)}"
+            Answer.SEEN -> out += "Opened at ${clock(c, s.stateAt)}, not answered yet"
+            Answer.WIPED -> out += "Wiped away at ${clock(c, s.stateAt)} without an answer"
             Answer.UNSHOWN -> out += "Was due at $due but could not show"
         }
     }
@@ -146,6 +205,8 @@ fun TogetherPage(chat: String) {
     val self = me?.id.orEmpty()
     val mine = item?.chat?.kind == ChatKind.SELF
     val group = item?.chat?.kind == ChatKind.GROUP
+    val rang = nudges.orEmpty().mapNotNull { n -> waiting(n, seen, self)?.let { n to it } }
+    Looked(chat, null, rang.map { it.second.stateAt })
     Box(Modifier.fillMaxSize()) {
         Hall("Lists, notes and reminders", R.drawable.ic_checklist, dyeOf(chat), { nav.back() }, note = if (mine) "Only you" else item?.shown) {
             if (lists == null || nudges == null) return@Hall Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() }
@@ -157,6 +218,7 @@ fun TogetherPage(chat: String) {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = HEM_ROOM - 8.dp, bottom = 112.dp)) {
                 val ns = nudges.orEmpty()
                 if (ns.isNotEmpty()) item("rh") { Section("Reminders", Modifier.semantics { heading() }) }
+                items(rang, { "q/" + it.first.id }) { (n, s) -> Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { RangHere(n, s) } }
                 items(ns, { "n/" + it.id }) { n ->
                     val forMe = n.forMe(self)
                     val by = if (n.maker == self) "You" else name(n.maker) ?: "Somebody"
@@ -317,6 +379,8 @@ fun NudgePage(chat: String, id: String?) {
     var first by rememberSaveable { mutableStateOf(true) } // once: "Both" stays chosen when the app was locked meanwhile
     LaunchedEffect(x?.chat?.id) { if (x != null && first) { first = false; if (id == null && x.chat.kind == ChatKind.DIRECT) folk = listOf(chat) } }
     val editable = n == null || n.maker == self || n.forMe(self)
+    val rang = n?.let { waiting(it, seen, self) }
+    if (n != null) { Looked(chat, n.id, rang?.stateAt ?: 0L); if (n.maker == self) LaunchedEffect(seen) { a.graph.notifier.cancel(Notifier.NUDGED + n.id) } }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (n == null) "New reminder" else "Reminder", { nav.back() }, note = if (mine) "For you" else x?.shown) {
             if (n != null && editable) Menu(listOf(MenuItem("Stop for everybody", R.drawable.ic_delete, true) { stop = true }))
@@ -334,10 +398,17 @@ fun NudgePage(chat: String, id: String?) {
                     }
                 }
                 if (!every && them.size > FOLD) Button("Show all ${them.size}", kind = Btn.TONAL, small = true) { every = true }
+                if (!n.gone && seen.any { it.who in them && it.mayAgain(a.engine.now()) }) Button("Remind again now", kind = Btn.TONAL, small = true, icon = R.drawable.ic_alarm) { a.run { a.say(if (engine.together.again(n.id)) "It rings once more." else "You asked a moment ago.") } }
+                val tell by remember(n.id) { a.engine.together.tellFlow(n.id) }.collectAsStateWithLifecycle(NudgeTell())
+                Say("Tell me", Type.label, color = Ui.c.text2)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Everything" to NudgeTell.ALL, "Only if it is not done" to NudgeTell.OPEN, "Nothing" to NudgeTell.NONE).forEach { (w, m) -> Chip(w, tell.mode == m) { a.run { engine.together.tellMe(n.id, m) } } }
+                }
             }
             if (n != null && n.maker != self) {
                 val by = name(n.maker) ?: "Somebody"
-                Say("Set by $by", Type.bodySmall, color = Ui.c.text2)
+                if (rang != null) RangHere(n, rang)
+                Say(if (n.forMe(self)) "Set by $by, who hears whether you answer it, and with read receipts on also whether you open it or wipe it away." else "Set by $by", Type.bodySmall, color = Ui.c.text2)
                 if (n.forMe(self)) Toggle("Rings on my phone", if (n.off) "Off. $by sees that." else "At the times below, by your clock", !n.off) { on -> a.run { engine.together.turnOff(n.id, !on); app.relay.work.Timers.plan(c, engine) } }
             }
             Field(text, { if (it.length > app.relay.core.Together.NUDGE_TEXT) a.say("A reminder holds ${app.relay.core.Together.NUDGE_TEXT} letters."); text = it.take(app.relay.core.Together.NUDGE_TEXT) }, "Remind of", hint = "Take the tablets", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
@@ -381,7 +452,7 @@ fun NudgePage(chat: String, id: String?) {
             if (repeat != Repeat.ONCE) Item("Until", if (end == 0L) "No end" else day(LocalDate.ofEpochDay(end).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()), R.drawable.ic_event,
                 end = { if (end > 0) IconBtn(R.drawable.ic_close, "No end", tint = Ui.c.text3) { end = 0 } }) { asks = "end" }
             Say(whenWords(c, repeat, days, start, end, times) + if (mine) "" else ", by the clock of each person reminded.", Type.bodySmall, color = Ui.c.text2)
-            if (!mine && !group && folk != listOf(self)) Say("It rings on their phone by itself, also when yours is off. You see here when it arrived and when it was done.", Type.caption, color = Ui.c.text3)
+            if (!mine && !group && folk != listOf(self)) Say("It rings on their phone by itself, also when yours is off. You are told whether it was opened, answered, wiped away or left lying.", Type.caption, color = Ui.c.text3)
         }
         Box(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp)) {
             Button(if (n == null) "Set the reminder" else "Save", Modifier.fillMaxWidth(), enabled = editable && text.isNotBlank() && !busy, busy = busy) {

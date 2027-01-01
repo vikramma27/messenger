@@ -83,12 +83,21 @@ internal fun wokenTitle(w: WakeUp, name: String): String = when {
     w.state == Woken.SKIPPED -> "$name said: not today"
     w.state == Woken.MISSED -> "$name did not answer the wake-up"
     w.state == Woken.OFF -> "The phone of $name was off"
+    w.state == Woken.RINGS -> "It rings for $name now"
+    w.state == Woken.ANSWERED -> "$name is getting up"
+    w.state == Woken.LATER -> "$name sleeps on a little"
+    w.state == Woken.SEEN -> "$name opened the wake-up"
+    w.state == Woken.WIPED -> "$name wiped the wake-up away"
     else -> "$name agreed to be woken"
 }
 internal fun wokenNote(c: Context, w: WakeUp): String = when {
     w.yes == Yes.NO -> ""
     w.state == Woken.MISSED -> "It rang ${Wakes.ROUNDS} times, until ${android.text.format.DateFormat.getTimeFormat(c).format(java.util.Date(w.stateAt))}. You could call them."
     w.state == Woken.OFF -> "It could not ring at ${minuteWords(c, w.minute)}. You could call them."
+    w.state == Woken.LATER && w.until > 0 -> "Rings again at ${android.text.format.DateFormat.getTimeFormat(c).format(java.util.Date(w.until + 1_000))}"
+    w.state == Woken.ANSWERED -> "The phone asks now whether they are awake."
+    w.state == Woken.SEEN -> "No answer yet. It goes on ringing."
+    w.state == Woken.WIPED -> "No answer yet. It goes on: ${Wakes.ROUNDS} times in all. You could call them."
     else -> wakeWhen(c, w)
 }
 
@@ -101,6 +110,8 @@ internal fun wakeState(c: Context, w: WakeUp, name: String, mine: Boolean, own: 
         w.yes == Yes.NO -> if (mine) "$name does not want this" else "You said no"
         w.yes == Yes.OPEN -> if (!mine) "Waits for your yes" else if (w.said == 0L) "Not on their phone yet. Their app has to be 1.8.0 or newer" else "Waits for the yes of $name"
         w.state == Woken.RINGS -> "It rings now"
+        w.state == Woken.SEEN -> if (mine) "$name opened it, no answer yet" else "It rings now"
+        w.state == Woken.WIPED -> if (mine) "$name wiped it away, no answer yet" else "It rings again soon"
         w.state == Woken.ANSWERED -> if (mine) "$name is getting up" else "Are you awake?"
         w.state == Woken.LATER -> if (mine && w.until > 0) "$name sleeps on until ${at(w.until)}" else if (w.next > 0) "Rings again at ${at(w.next)}" else "Rings again soon"
         w.state == Woken.AWAKE -> (if (mine && !own) "$name was awake" else "You were awake") + " at ${at(w.stateAt)}"
@@ -226,7 +237,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asked(w: WakeUp, name
         }
         Say(wakeState(c, w, name, false, false), Type.titleSmall)
         if (w.gone) return@Column
-        if (w.yes != Yes.YES) Say("$name would like to wake you. Your phone would ring at this time by itself, and $name would see whether you are awake. Nothing rings without your yes, and you can take it back at any time.", Type.body, color = Ui.c.text2)
+        if (w.yes != Yes.YES) Say("$name would like to wake you. Your phone would ring at this time by itself, and $name would hear whether you are awake, sleep on, or wiped it away. Nothing rings without your yes, and you can take it back at any time.", Type.body, color = Ui.c.text2)
         val more by remember(w.id) { a.engine.wakes.moreFlow(w.id) }.collectAsStateWithLifecycle(app.relay.core.WakeMore())
         if (more.call) Card(out = 0.dp) { Item("$name may call if you do not answer", "For half an hour after that their call rings here like an alarm, also when the phone is silent. You answer it as always.", R.drawable.ic_call) }
         Toggle("Always from $name", "Also later times, without asking you again", if (w.yes == Yes.YES) always != null else every) { on -> if (w.yes == Yes.YES) a.run { engine.wakes.always(w.chat, on); Timers.plan(c, engine) } else every = on }

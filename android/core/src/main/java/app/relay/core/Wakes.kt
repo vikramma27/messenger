@@ -123,13 +123,20 @@ class Wakes internal constructor(private val e: Engine) {
     suspend fun ringing(id: String, now: Long): WakeUp? = e.tx {
         val w = wake(id)?.takeIf { rings(it, e.need().id) && it.next in 1..now && it.round < ROUNDS } ?: return@tx null
         val x = w.copy(step = Step.RINGS, round = w.round + 1, rang = maxOf(w.rang, w.slot), next = now + RING + PAUSE, state = Woken.RINGS, stateAt = now)
-        put(x); if (w.round == 0) tell(x)
+        put(x); if (w.round == 0 || w.state != Woken.RINGS) tell(x)
         after { e.emit(Event.Planned) }
         x
     }
 
     /** Accepted, and now asked "Are you awake?". Who falls asleep over it is rung again. */
     suspend fun accepted(id: String, now: Long, talk: Long = 0) = step(id) { it.copy(step = Step.ASKS, next = now + ANSWER + talk.coerceIn(0, 120_000), state = Woken.ANSWERED, stateAt = now) }
+
+    /** It was opened ([Woken.SEEN]) or wiped out of the notifications ([Woken.WIPED]) without an answer. It goes on ringing; the one who asked hears it, like a read receipt. */
+    suspend fun noticed(id: String, state: Int, now: Long) = e.tx {
+        val w = wake(id)?.takeIf { it.step == Step.RINGS && it.maker != it.sleeper && e.settings.value.readReceipts } ?: return@tx
+        if (w.state != Woken.RINGS && !(state == Woken.SEEN && w.state == Woken.WIPED)) return@tx
+        val x = w.copy(state = state, stateAt = now); put(x); tell(x)
+    }
 
     /** Again in so many [minutes]. False: that was often enough for one morning; nothing has changed. */
     suspend fun nap(id: String, minutes: Int, now: Long): Boolean = e.tx {
@@ -171,7 +178,7 @@ class Wakes internal constructor(private val e: Engine) {
     /** The next morning of [w] that nobody has heard of yet, and when to say so: [SILENCE] after its last word. Times are those of the service. */
     private fun Tx.unheard(w: WakeUp, me: String): Pair<Long, Long>? {
         if (w.gone || w.maker != me || w.sleeper == me || w.yes != Yes.YES || contact(w.sleeper)?.bond != Bond.FRIEND) return null
-        val m = more(w.id); if (!m.call) return null
+        val m = more(w.id)
         val zone = zoneOf(w.zone)
         val s = Nudges.next(w.repeat, w.days, w.start, 0, listOf(w.minute), maxOf(m.told, slotAt(w.at, zone))) ?: return null
         val t = Nudges.instant(s, zone)
@@ -294,10 +301,11 @@ class Wakes internal constructor(private val e: Engine) {
         val yes = if (b.seen < w.at && b.yes == Yes.YES && w.yes == Yes.OPEN) Yes.OPEN else b.yes.coerceIn(Yes.OPEN, Yes.NO)
         // Agreed only now: what was before that is no morning anybody missed.
         if (yes == Yes.YES && w.yes != Yes.YES) more(w.id).let { put(w.id, it.copy(told = maxOf(it.told, slotAt(e.now(), zoneOf(b.zone))))) }
-        put(w.copy(yes = yes, state = b.state, stateAt = b.stateAt, until = b.until, flags = b.flags, zone = b.zone.take(60), offset = b.offset, steps = b.steps, shares = b.shares, said = b.said))
+        val state = if ((b.state == Woken.SEEN || b.state == Woken.WIPED) && !e.settings.value.readReceipts) Woken.RINGS else b.state // read receipts go both ways
+        put(w.copy(yes = yes, state = state, stateAt = b.stateAt, until = b.until, flags = b.flags, zone = b.zone.take(60), offset = b.offset, steps = b.steps, shares = b.shares, said = b.said))
         refresh(chat)
-        val news = b.state != w.state || b.stateAt != w.stateAt || yes != w.yes
-        if (news && (yes != w.yes && yes != Yes.OPEN || b.state in Woken.NEWS)) after { e.emit(Event.Woke(b.id)) }
+        val news = state != w.state || b.stateAt != w.stateAt && state != Woken.RINGS || yes != w.yes
+        if (news && (yes != w.yes && yes != Yes.OPEN || state in Woken.NEWS)) after { e.emit(Event.Woke(b.id)) }
     }
 
     /** The chat goes from this phone: whoever counts on being heard is told. */
@@ -341,7 +349,9 @@ object Step { const val IDLE = 0; const val RINGS = 1; const val ASKS = 2; const
 /** What came of it, as the one who asked hears it. */
 object Woken {
     const val NONE = 0; const val RINGS = 1; const val ANSWERED = 2; const val LATER = 3; const val AWAKE = 4; const val SKIPPED = 5; const val MISSED = 6; const val OFF = 7
-    val ENDS = setOf(AWAKE, SKIPPED, MISSED, OFF); val NEWS = ENDS
+    /** Opened, and wiped out of the notifications, both without an answer: it goes on ringing. */
+    const val SEEN = 8; const val WIPED = 9
+    val ENDS = setOf(AWAKE, SKIPPED, MISSED, OFF); val NEWS = ENDS + setOf(RINGS, ANSWERED, LATER, SEEN, WIPED)
 }
 /** What keeps a phone from ringing as it should. */
 object Unable { const val ALARM = 1; const val NOTICE = 2; const val SCREEN = 4; const val BATTERY = 8; const val QUIET = 16; /** Do not disturb lets not even alarms through. */ const val HUSH = 32 }

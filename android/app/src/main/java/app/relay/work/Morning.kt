@@ -116,7 +116,7 @@ object Morning {
         }
     }
 
-    const val RING = "app.relay.WAKE_RING"; const val NAP = "app.relay.WAKE_NAP"; const val UP = "app.relay.WAKE_UP"; const val COME = "app.relay.WAKE_COME"
+    const val RING = "app.relay.WAKE_RING"; const val NAP = "app.relay.WAKE_NAP"; const val UP = "app.relay.WAKE_UP"; const val COME = "app.relay.WAKE_COME"; /** Somebody touched the note: unlike a page that opens by itself, this is a person. */ const val LOOK = "app.relay.WAKE_LOOK"
 
     /** All that is known of the next one while the phone is still locked after a restart: when. It lies where Android can read it before the first unlocking, so it holds no word and no name. */
     internal class Known(c: Context) {
@@ -212,7 +212,7 @@ class MorningService : Service() {
         Timers.plan(this, e)
         // It goes on being said, without a sound, until the next round.
         val left = Morning.now.value?.let { id -> e.tx { wake(id) } }
-        if (left != null && left.step == Step.RINGS) graph.notifier.post(Morning.TAG, graph.notifier.plain(Morning.CHANNEL, "Rings again at ${time(left.next)}").setSilent(true).setContentIntent(Morning.page(this)).setVisibility(NotificationCompat.VISIBILITY_PUBLIC))
+        if (left != null && left.step == Step.RINGS) graph.notifier.post(Morning.TAG, graph.notifier.plain(Morning.CHANNEL, "Rings again at ${time(left.next)}").setSilent(true).setContentIntent(Morning.page(this, Morning.LOOK)).setDeleteIntent(Rings.act(this, Rings.WAKE_WIPED, left.id, left.slot)).setVisibility(NotificationCompat.VISIBILITY_PUBLIC))
         else if (left?.state == Woken.MISSED || left?.state == Woken.OFF) { Morning.now.value = null; graph.notifier.cancel(Morning.TAG) }
     }
 
@@ -234,7 +234,7 @@ class MorningService : Service() {
 
     private fun note(w: WakeUp, who: String?, words: String): Notification = graph.notifier.plain(Morning.CHANNEL, if (who == null) "Time to wake up" else "$who wakes you").setContentText(words.ifEmpty { minuteWords(this, w.minute) })
         .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setOngoing(true).setAutoCancel(false).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setContentIntent(Morning.page(this)).apply { if (Morning.seen) setSilent(true) else setFullScreenIntent(Morning.page(this@MorningService), true) }
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setContentIntent(Morning.page(this, Morning.LOOK)).setDeleteIntent(Rings.act(this, Rings.WAKE_WIPED, w.id, w.slot)).apply { if (Morning.seen) setSilent(true) else setFullScreenIntent(Morning.page(this@MorningService), true) }
         .addAction(NotificationCompat.Action.Builder(R.drawable.ic_check, "I am coming", Morning.page(this, Morning.COME)).build())
         .addAction(NotificationCompat.Action.Builder(R.drawable.ic_schedule, "In 5 minutes", Morning.tell(this, Morning.NAP)).build()).build()
 

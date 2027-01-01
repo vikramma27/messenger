@@ -51,6 +51,13 @@ import app.relay.core.Seen
 import app.relay.core.Settings
 import app.relay.core.Trouble
 import app.relay.core.WakeUp
+import app.relay.core.Answer
+import app.relay.core.Told
+import app.relay.core.Woken
+import app.relay.core.Yes
+import app.relay.core.mayAgain
+import app.relay.ui.nudgedNote
+import app.relay.ui.nudgedTitle
 import app.relay.core.ShareChat
 import app.relay.graph
 import app.relay.ui.decode
@@ -313,6 +320,7 @@ class Notifier(private val graph: Graph) {
                 tag == "wc-$chat" -> { drop(tag); false } // its button would call out of a hidden chat
                 tag.startsWith("n-") -> tag.endsWith("-$chat")
                 tag.startsWith("w-") -> e.tx { wake(tag.drop(2)) }?.chat == chat
+                tag.startsWith(NUDGED) -> e.tx { nudge(tag.removePrefix(NUDGED)) }?.chat == chat
                 tag.startsWith("l-") -> e.tx { later(tag.drop(2)) }?.chat == chat
                 tag.startsWith("m-") -> tag.drop(2).toLongOrNull()?.let { id -> e.tx { reminder(id) }?.chat } == chat
                 else -> false
@@ -378,6 +386,7 @@ class Notifier(private val graph: Graph) {
             is Event.Quiet -> again(e, x.chat, x.seen)
             is Event.Planned -> { Timers.late(app, e); Timers.plan(app, e) }
             is Event.Woke -> woke(e, x.id)
+            is Event.Nudged -> nudged(e, x)
             is Event.Support -> if (x.on) near(e, x.chat, "support", "Somebody needs you", "chat") { "$it could use some support" to "Without words. You can answer: I am here." } else drop("n-support-${x.chat}")
             is Event.Here -> near(e, x.chat, "here", "An answer", "chat") { "$it is here for you" to "" }
             is Event.Patched -> near(e, x.chat, "patch", "A thank-you", "near") { "$it sewed on a thank-you" to if (s.preview == Preview.ALL) x.patch.text.ifEmpty { PATCH_WORDS[x.patch.kind] } else "" }
@@ -417,9 +426,25 @@ class Notifier(private val graph: Graph) {
         val (w, who, hidden) = e.tx { val w = wake(id); Triple(w, w?.let { contact(it.sleeper)?.shown }, w?.let { chat(it.chat)?.locked } == true) }
         if (w == null || w.gone || w.maker == w.sleeper) return
         val nameless = hidden || s.preview == Preview.NOTHING; val name = if (nameless) "Your contact" else who ?: "Your contact"
-        show("w-$id", base(REMIND, wokenTitle(w, name), wokenNote(app, w), open = if (hidden) "home" else "wake/${w.chat}/$id", shown = "Wake-up", sign = R.drawable.ic_alarm).apply { if (nameless) extras.putBoolean(NAMELESS, true) })
+        show("w-$id", base(REMIND, wokenTitle(w, name), wokenNote(app, w), open = if (hidden) "home" else "wake/${w.chat}/$id", shown = "Wake-up", sign = R.drawable.ic_alarm).setSilent(w.yes == Yes.YES && w.state in GOES_WELL).apply { if (nameless) extras.putBoolean(NAMELESS, true) })
         if (e.wakes.callNow(id, e.now())) ringFor(e, w, false)
         if (!hidden && e.tx { chat(w.chat) }?.locked == true) bare(e, w.chat)
+    }
+
+    /** What became of a reminder this person set. One note for each reminder: the newest word takes the place of the one before. */
+    internal suspend fun nudged(e: Engine, x: Event.Nudged) {
+        val s = e.settings.value; if (!s.notify) return
+        val (n, chat, names) = e.tx { val n = nudge(x.id); Triple(n, n?.let { chat(it.chat) }, x.who.map { contact(it)?.shown ?: "Your contact" }) }
+        if (n == null || n.gone || chat == null || x.who.isEmpty()) return
+        val marks = e.tx { seenOf(x.id) }; val hidden = chat.locked; val nameless = hidden || s.preview == Preview.NOTHING
+        val who = if (names.size > 1) "${names.size} people" else if (nameless) "Your contact" else names.single()
+        val mark = marks.find { it.who == x.who.first() }
+        val note = if (nameless) "" else listOfNotNull(n.text.takeIf { s.preview == Preview.ALL }?.let { "“$it”" }, nudgedNote(app, x.what, mark), chat.title.takeIf { chat.kind == ChatKind.GROUP && it.isNotEmpty() }).joinToString(" · ")
+        val b = base(REMIND, nudgedTitle(x.what, who, names.size > 1), note, open = if (hidden) "home" else "nudge/${n.chat}/${n.id}", shown = "About a reminder", sign = R.drawable.ic_alarm).setSilent(x.what == Answer.SEEN || x.what == Answer.RANG)
+        if (nameless) b.extras.putBoolean(NAMELESS, true)
+        if (!hidden && (x.what == Answer.WIPED || x.what == Told.QUIET) && marks.any { it.who in x.who && it.mayAgain(e.now()) }) b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_alarm, "Remind again", Rings.act(app, Rings.AGAIN, n.id, n.rang)).build())
+        show(NUDGED + n.id, b)
+        if (!hidden && e.tx { chat(n.chat) }?.locked == true) bare(e, n.chat)
     }
 
     /**
@@ -431,7 +456,8 @@ class Notifier(private val graph: Graph) {
         val (who, row) = e.tx { contact(w.sleeper)?.shown to chat(w.chat) }; if (row == null) return
         val nameless = row.locked || s.preview == Preview.NOTHING; val name = if (nameless) "Your contact" else who ?: "Your contact"
         val title = if (silent) "No word from the phone of $name" else wokenTitle(w, name); val open = if (row.locked) "home" else "wake/${w.chat}/${w.id}"
-        if (silent) show("w-${w.id}", base(REMIND, title, "It was to ring at ${minuteWords(app, w.minute)}. It may be off or without a network.", open = open, shown = "Wake-up", sign = R.drawable.ic_alarm).setSilent(true).apply { if (nameless) extras.putBoolean(NAMELESS, true) })
+        if (silent) show("w-${w.id}", base(REMIND, title, "It was to ring at ${minuteWords(app, w.minute)}. It may be off or without a network.", open = open, shown = "Wake-up", sign = R.drawable.ic_alarm).setSilent(e.wakes.more(w.id).call).apply { if (nameless) extras.putBoolean(NAMELESS, true) })
+        if (silent && !e.wakes.more(w.id).call) { if (!row.locked && e.tx { chat(w.chat) }?.locked == true) bare(e, w.chat); return } // told, and no call was wished for
         if (manager.getNotificationChannel(WAKECALL) == null) manager.createNotificationChannel(made(WAKECALL, "Nobody answers a wake-up", "Rings when somebody you wanted to wake does not answer, and offers to call", NotificationManager.IMPORTANCE_HIGH) {
             setSound(android.provider.Settings.System.DEFAULT_RINGTONE_URI, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); enableVibration(true) })
         val b = base(WAKECALL, title, "Call them now?", open = open, shown = "Nobody answers a wake-up", sign = R.drawable.ic_alarm).setTimeoutAfter(RINGS_FOR)
@@ -923,6 +949,10 @@ class Notifier(private val graph: Graph) {
         internal const val SAID = "games/said"
         private val SAID_OF = MapSerializer(String.serializer(), Said.serializer())
         const val MESSAGES = "messages"; const val GROUPS = "groups"; const val QUIET = "quiet"; const val GAMES = "games"; const val CALLS = "calls"; const val WAKECALL = "wakecall"; const val CALM = "app.relay.CALM"; private const val RINGS_FOR = 60_000L; const val ONGOING = "ongoing"
+        /** The news about a reminder this person set. */
+        internal const val NUDGED = "u-"
+        /** A word about a wake-up that needs nothing from the one who asked. */
+        private val GOES_WELL = setOf(Woken.RINGS, Woken.ANSWERED, Woken.SEEN)
         const val MISSED = "missed"; const val REMIND = "remind"; const val CONNECTION = "connection"
         const val MESSAGE = 1; const val LINK = 2; const val CALL = 3; const val PLACE = 4; const val MODEL = 5
         const val REPLY = "reply"; const val READ = "read"

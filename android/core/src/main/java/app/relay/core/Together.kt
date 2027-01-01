@@ -1,6 +1,7 @@
 package app.relay.core
 
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -146,6 +147,111 @@ class Together internal constructor(private val e: Engine) {
         after { e.emit(Event.Planned) }
     }
 
+    /**
+     * What somebody did with a reminder that rang, short of an answer: opened it ([Answer.SEEN]) or wiped it out of the notifications ([Answer.WIPED]).
+     * Android tells no more than that. It is passed on like a read receipt, and not at all without read receipts.
+     */
+    suspend fun noticed(id: String, slot: Long, state: Int) = e.tx { noticed(id, slot, state) }
+
+    private fun Tx.noticed(id: String, slot: Long, state: Int) {
+        val n = nudge(id) ?: return
+        val me = e.need().id
+        if (n.gone || n.maker == me || !e.settings.value.readReceipts) return
+        val was = seenOf(id).find { it.who == me } ?: return
+        if (was.slot != slot || was.state != Answer.RANG && !(state == Answer.SEEN && was.state == Answer.WIPED)) return
+        tell(n, slot, state)
+    }
+
+    /** The reminders of [chat], or only [id], are before somebody's eyes inside the app. */
+    suspend fun looked(chat: String, id: String? = null) = e.tx {
+        val me = e.need().id
+        nudgesOf(chat).filter { !it.gone && it.maker != me && (id == null || it.id == id) }.forEach { n ->
+            seenOf(n.id).find { it.who == me }?.takeIf { it.state in Answer.OPEN && e.now() - it.stateAt < Engine.DAY }?.let { noticed(n.id, it.slot, Answer.SEEN) }
+        }
+    }
+
+    // ---- the one who set it hears what became of it
+
+    fun tellFlow(id: String) = e.dao.kvFlow(TELL + id).map { v -> v?.let { parse(it) } ?: NudgeTell() }
+    private fun parse(v: ByteArray) = runCatching { json.decodeFromString(NudgeTell.serializer(), v.decodeToString()) }.getOrNull()
+    private fun Tx.told(id: String) = kv(TELL + id)?.let { parse(it) } ?: NudgeTell()
+    private fun Tx.put(id: String, t: NudgeTell) = put(Kv(TELL + id, json.encodeToString(NudgeTell.serializer(), t).encodeToByteArray()))
+    /** How much this person wants to hear of a reminder they set: [NudgeTell.ALL], [NudgeTell.OPEN] or [NudgeTell.NONE]. Only this phone knows it. */
+    suspend fun tellMe(id: String, mode: Int) = e.tx { put(id, told(id).copy(mode = mode)); after { e.emit(Event.Planned) } }
+    internal fun Tx.forget(chat: String) = nudgesOf(chat).forEach { dropKv(TELL + it.id); dropKv(AGAIN + it.id) }
+
+    /** Whom reminder [n] of mine is for, other than me. */
+    private fun Tx.others(n: Nudge, me: String): List<String> {
+        val c = chat(n.chat)?.takeIf { !it.left } ?: return emptyList()
+        if (c.kind != ChatKind.GROUP) return if (c.kind == ChatKind.DIRECT && contact(c.id)?.bond == Bond.FRIEND && n.forMe(c.id)) listOf(c.id) else emptyList()
+        return members(c.id).filter { it != me && n.forMe(it) }
+    }
+
+    private class Wait(val who: String, val at: Long, val what: Int, val key: Long)
+
+    /** Until when to wait for the phones of the others before silence is said to be one. [now] is the time of the service, as in the marks. */
+    private fun Tx.waits(n: Nudge, me: String, now: Long): List<Wait> {
+        if (n.gone || n.maker != me) return emptyList()
+        val t = told(n.id); if (t.mode == NudgeTell.NONE) return emptyList()
+        val rows = seenOf(n.id).associateBy { it.who }; val out = ArrayList<Wait>()
+        for (p in others(n, me)) {
+            val s = rows[p]
+            if (s != null && s.flags and (Answer.OFF or Answer.REFUSED) != 0) continue // it does not ring there, and that was said
+            if (s != null && s.state == Answer.RANG && s.stateAt > now - TOLD_LATE && t.quiet[p] != s.stateAt) out += Wait(p, s.stateAt + SILENCE, Told.QUIET, s.stateAt)
+            val zone = runCatching { ZoneId.of(s?.zone.orEmpty()) }.getOrDefault(ZoneId.systemDefault())
+            val from = Instant.ofEpochMilli(maxOf(now - TOLD_LATE, n.at)).atZone(zone)
+            var x = maxOf(Nudges.slot(from.toLocalDate().toEpochDay(), from.hour * 60 + from.minute), s?.slot ?: 0, t.slot[p] ?: 0); var last: Wait? = null
+            while (true) { // of several that have passed only the last one is said
+                x = Nudges.next(n.repeat, n.days, n.start, n.end, n.clock, x) ?: break
+                val w = Wait(p, Nudges.instant(x, zone) + SILENCE, Told.NO_WORD, x)
+                if (last != null && w.at > now) break
+                last = w; if (w.at > now) break
+            }
+            last?.let { out += it }
+        }
+        return out
+    }
+
+    /** When to look again whether a reminder was left without an answer. */
+    suspend fun nextQuiet(now: Long): Long? = e.tx { val me = e.me.value?.id ?: return@tx null; liveNudges().flatMap { waits(it, me, now) }.minOfOrNull { it.at } }
+
+    /** What has gone without an answer, or without any word, for a quarter of an hour. Each is said once. */
+    suspend fun quiet(now: Long): List<Event.Nudged> = e.tx {
+        val me = e.me.value?.id ?: return@tx emptyList(); val out = ArrayList<Event.Nudged>()
+        for (n in liveNudges()) {
+            val over = waits(n, me, now).filter { it.at <= now }; if (over.isEmpty()) continue
+            val t = told(n.id)
+            put(n.id, t.copy(quiet = t.quiet + over.filter { it.what == Told.QUIET }.associate { it.who to it.key }, slot = t.slot + over.filter { it.what == Told.NO_WORD }.associate { it.who to it.key }))
+            over.groupBy { it.what }.forEach { (what, l) -> out += Event.Nudged(n.id, l.map { it.who }, what) }
+        }
+        out
+    }
+
+    /** Rings once more, now, for those who have not answered the last time. False: there is nobody, or it was asked a moment ago. */
+    suspend fun again(id: String): Boolean = e.tx {
+        val n = nudge(id)?.takeIf { !it.gone } ?: return@tx false
+        val me = e.need().id; check(n.maker == me) { "not_yours" }
+        val c = open(n.chat); val t = told(id); val now = e.now()
+        if (now - t.again in 0 until AGAIN_PAUSE) return@tx false
+        val folk = others(n, me); val left = seenOf(id).filter { it.who in folk && it.mayAgain(now) }; if (left.isEmpty()) return@tx false
+        put(id, t.copy(again = now))
+        left.forEach { s -> with(e) { post(NudgeAgain(id, s.slot, now), listOf(s.who), group = c.id.takeIf { c.kind == ChatKind.GROUP }, chat = c.id) } }
+        true
+    }
+
+    /** The one who set it asks for another ringing. Three times for one time of day are enough, and an answered one stays answered. */
+    internal fun Tx.oncemore(chat: String, from: String, b: NudgeAgain) {
+        val me = e.need().id
+        val n = nudge(b.id)?.takeIf { it.chat == chat && it.maker == from && from != me && rings(it, me) } ?: return
+        val s = seenOf(n.id).find { it.who == me } ?: return
+        if (b.slot != n.rang || s.slot != b.slot || s.state == Answer.DONE || e.now() - b.at !in -5 * 60_000L..Engine.HOUR) return
+        val (slot, count) = kv(AGAIN + n.id)?.decodeToString()?.split('/')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 2 } ?: listOf(0L, 0L)
+        val times = if (slot == b.slot) count else 0
+        if (times >= AGAINS) return
+        put(Kv(AGAIN + n.id, "${b.slot}/${times + 1}".encodeToByteArray())); put(n.copy(snooze = System.currentTimeMillis()))
+        after { e.emit(Event.Planned) }
+    }
+
     /** Turns one reminder off or on, on this person's phones only. The one who set it sees it. */
     suspend fun turnOff(id: String, off: Boolean) = e.tx {
         val n = (nudge(id) ?: return@tx).copy(off = off, snooze = 0)
@@ -246,14 +352,29 @@ class Together internal constructor(private val e: Engine) {
         if (b.slot != 0L && Nudges.day(b.slot) !in DAYS) return
         val was = seenOf(n.id).find { it.who == from }
         if (was != null && was.seen > b.seen && was.stateAt >= b.stateAt) return // an older word overtaken
-        put(NudgeSeen(n.id, from, maxOf(b.seen, was?.seen ?: 0), b.slot, b.state, b.stateAt, b.flags, b.zone.take(60), b.offset, e.now()))
+        // Read receipts go both ways: without them this person does not hear of others what nobody hears of them.
+        val state = if ((b.state == Answer.SEEN || b.state == Answer.WIPED) && !e.settings.value.readReceipts && from != e.need().id) Answer.RANG else b.state
+        put(NudgeSeen(n.id, from, maxOf(b.seen, was?.seen ?: 0), b.slot, state, b.stateAt, b.flags, b.zone.take(60), b.offset, e.now()))
         if (from == e.need().id) { // my other phone answered: this one stops ringing for that time too
             if (b.flags and Answer.REFUSED != 0) put(Kv(REFUSED + chat, byteArrayOf(1))) else dropKv(REFUSED + chat)
             if (b.state == Answer.DONE || b.state == Answer.LATER) put(n.copy(rang = maxOf(n.rang, b.slot), snooze = 0))
             put((nudge(n.id) ?: n).copy(off = b.flags and Answer.OFF != 0))
             after { e.emit(Event.Planned) }
-        }
+        } else if (n.maker == e.need().id && !n.gone) news(n, from, was, b, state)
         refresh(chat)
+    }
+
+    private fun Tx.news(n: Nudge, from: String, was: NudgeSeen?, b: NudgeMark, state: Int) {
+        val t = told(n.id); val stops = Answer.OFF or Answer.REFUSED
+        val new = e.now() - b.stateAt < TOLD_LATE && (was == null || was.state != state || was.slot != b.slot || was.stateAt != b.stateAt)
+        val what = when {
+            was != null && was.flags and stops == 0 && b.flags and stops != 0 -> Told.OFF
+            new && state == Answer.RANG -> if (t.slot[from] == b.slot) Answer.RANG else 0 // it was said that no word had come
+            new -> state
+            else -> 0
+        }
+        after { e.emit(Event.Planned) } // from now on an answer is waited for, or no longer
+        if (what != 0 && (t.mode == NudgeTell.ALL || t.mode == NudgeTell.OPEN && what !in Told.FINE)) after { e.emit(Event.Nudged(n.id, listOf(from), what)) }
     }
 
     // ---- catching up: a newcomer, or a phone whose app was too old to keep these
@@ -389,6 +510,12 @@ class Together internal constructor(private val e: Engine) {
         internal const val REFUSED = "nudgesOff/"
         private const val FLAGS = "nudgeFlags"
         private const val ASKED = "sharedAsked"
+        private const val TELL = "nudgeTell/"; private const val AGAIN = "nudgeAgain/"
+        /** So long after its time, or after it rang, a reminder without an answer is said to be one. */
+        const val SILENCE = 15 * 60_000L
+        /** What is older than this is no news any more. */
+        private const val TOLD_LATE = 6 * Engine.HOUR
+        const val AGAIN_PAUSE = 60_000L; private const val AGAINS = 3
     }
 }
 
@@ -397,8 +524,32 @@ object Repeat { const val ONCE = 0; const val DAILY = 1; const val WEEKDAYS = 2;
 /** What a reminded phone tells. States of the last time; flags what keeps it from ringing. */
 object Answer {
     const val NONE = 0; const val RANG = 1; const val DONE = 2; const val LATER = 3; const val UNSHOWN = 4
+    /** Opened, and wiped out of the notifications unanswered. */
+    const val SEEN = 5; const val WIPED = 6
+    /** Rang, and waits for an answer. */
+    val OPEN = setOf(RANG, SEEN, WIPED)
     const val OFF = 1; const val REFUSED = 2; const val NO_ALARM = 4; const val NO_NOTICE = 8
 }
+
+/** What the one who set a reminder is told: a state of [Answer], or one of these. */
+object Told {
+    /** Rang, and nobody answers. */
+    const val QUIET = 20
+    /** Its time is over, and the phone has not said a word. */
+    const val NO_WORD = 21
+    /** Turned off on that phone. */
+    const val OFF = 22
+    /** Nobody needs to do anything about these. */
+    val FINE = setOf(Answer.RANG, Answer.DONE, Answer.LATER, Answer.SEEN)
+}
+
+/** Beside a reminder this person set, on this phone only: how much to tell, and what was said already, for each person. */
+@Serializable data class NudgeTell(val mode: Int = ALL, val quiet: Map<String, Long> = emptyMap(), val slot: Map<String, Long> = emptyMap(), val again: Long = 0) {
+    companion object { const val ALL = 0; const val OPEN = 1; const val NONE = 2 }
+}
+
+/** Whether it makes sense to let it ring once more for this person. */
+fun NudgeSeen.mayAgain(now: Long) = slot > 0 && state in Answer.OPEN && now - stateAt < 6 * Engine.HOUR && flags and (Answer.OFF or Answer.REFUSED or Answer.NO_NOTICE) == 0
 
 /** Times on the wall clock: a slot is the day since 1970 times 1440 plus the minute of the day, the same in every zone. */
 object Nudges {

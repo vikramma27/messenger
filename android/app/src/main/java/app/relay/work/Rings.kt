@@ -11,6 +11,7 @@ import app.relay.core.Engine
 import app.relay.core.Answer
 import app.relay.core.Nudges
 import app.relay.core.Preview
+import app.relay.core.Woken
 import app.relay.graph
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -24,6 +25,7 @@ import java.time.ZoneId
 object Rings {
     const val CHANNEL = "nudges"
     const val DONE = "app.relay.NUDGE_DONE"; const val LATER = "app.relay.NUDGE_LATER"
+    const val WIPED = "app.relay.NUDGE_WIPED"; const val AGAIN = "app.relay.NUDGE_AGAIN"; const val WAKE_WIPED = "app.relay.WAKE_WIPED"
     const val SNOOZE = 10 * 60_000L
     /** Missed by longer than this, for example with the phone off all day: it no longer rings, it only counts as not answered. */
     const val TOO_LATE = 6 * Engine.HOUR
@@ -76,12 +78,20 @@ object Rings {
         return n.plain(CHANNEL, w.first).setContentText(w.second.ifEmpty { null })
             .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(n.plain(CHANNEL, "Reminder").build())
             .setContentIntent(n.open("together/$chat")).setAutoCancel(true).setOnlyAlertOnce(false)
+            .setDeleteIntent(act(c, WIPED, id, slot)) // wiped away by hand or with "Clear all": Android says no more than that
             .addAction(NotificationCompat.Action.Builder(R.drawable.ic_check, "Done", act(c, DONE, id, slot)).build())
             .addAction(NotificationCompat.Action.Builder(R.drawable.ic_schedule, "In 10 minutes", act(c, LATER, id, slot)).build())
     }
 
-    private fun act(c: Context, what: String, id: String, slot: Long): PendingIntent = PendingIntent.getBroadcast(c, (what + id).hashCode(),
+    internal fun act(c: Context, what: String, id: String, slot: Long): PendingIntent = PendingIntent.getBroadcast(c, (what + id).hashCode(),
         Intent(c, RingReceiver::class.java).setAction(what).putExtra("id", id).putExtra("slot", slot), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    /** "Done" or "In 10 minutes", from the notification or from inside the app. */
+    suspend fun answer(c: Context, e: Engine, id: String, slot: Long, done: Boolean) {
+        c.graph.notifier.cancel(tag(id))
+        if (done) e.together.answer(id, slot, Answer.DONE) else e.together.answer(id, slot, Answer.LATER, System.currentTimeMillis() + SNOOZE)
+        Timers.plan(c, e)
+    }
 
     /** Takes notifications away that were answered on another phone of this person, or stopped. */
     suspend fun tidy(c: Context, e: Engine) {
@@ -94,7 +104,7 @@ object Rings {
     fun zone(): Pair<String, Int> { val z = ZoneId.systemDefault(); return z.id to z.rules.getOffset(Instant.now()).totalSeconds / 60 }
 }
 
-/** "Done" and "In 10 minutes" in a reminder's notification. */
+/** The buttons of a reminder's notification and of the news about it, and that it was wiped away. */
 class RingReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val id = i.getStringExtra("id") ?: return
@@ -104,10 +114,12 @@ class RingReceiver : BroadcastReceiver() {
             try {
                 withTimeoutOrNull(8_000) {
                     val e = c.graph.ready()
-                    c.graph.notifier.cancel(Rings.tag(id))
-                    if (i.action == Rings.LATER) e.together.answer(id, slot, Answer.LATER, System.currentTimeMillis() + Rings.SNOOZE)
-                    else e.together.answer(id, slot, Answer.DONE)
-                    Timers.plan(c, e)
+                    when (i.action) {
+                        Rings.WIPED -> e.together.noticed(id, slot, Answer.WIPED)
+                        Rings.WAKE_WIPED -> e.wakes.noticed(id, Woken.WIPED, Morning.clock())
+                        Rings.AGAIN -> { c.graph.notifier.cancel(Notifier.NUDGED + id); e.together.again(id) }
+                        else -> Rings.answer(c, e, id, slot, i.action != Rings.LATER)
+                    }
                     e.kick() // the one who set it hears it now
                 }
             } finally { done.finish() }

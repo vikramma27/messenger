@@ -133,7 +133,7 @@ class Chats internal constructor(private val e: Engine) {
         dropTracesOf(id); with(e.threads) { leave(id) }
         if (whole) {
             with(e.wakes) { leave(id) }; with(e.nears) { leave(id) }; with(e.sos) { leave(id) }; with(e.listens) { forgetRoom(id) }; with(e.plays) { leave(id) }; with(AtlasGuesses) { leaveAtlas(id) }
-            dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id); dropKvStarting("$OLD$id/")
+            dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); with(e.together) { forget(id) }; dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id); dropKvStarting("$OLD$id/")
             after { e.emit(Event.Planned) }
             dropChat(id)
         } else refresh(id)

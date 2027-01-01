@@ -62,6 +62,8 @@ sealed interface Event {
     data object Planned : Event
     /** Something came of the wake-up [id] that this person asked for, or it was agreed to or refused. */
     data class Woke(val id: String) : Event
+    /** What became of reminder [id], which this person set, on the phones of [who]: one of [Told]. */
+    data class Nudged(val id: String, val who: List<String>, val what: Int) : Event
     /** Somebody could use some support ([on]), or took it back. */
     data class Support(val chat: String, val on: Boolean) : Event
     /** "I am here": the answer to it. */

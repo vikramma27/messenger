@@ -271,6 +271,9 @@ data class NudgeState(val id: String, val text: String, val people: List<String>
 @Serializable @SerialName("nudgeMark")
 data class NudgeMark(val id: String, val seen: Long, val slot: Long = 0, val state: Int = 0, val stateAt: Long = 0, val flags: Int = 0, val zone: String = "", val offset: Int = 0) : Content
 
+/** The one who set reminder [id] asks that it rings once more for its time [slot], because it was not answered. Older apps leave it. */
+@Serializable @SerialName("nudgeAgain") data class NudgeAgain(val id: String, val slot: Long, val at: Long) : Content
+
 /**
  * One person asks to wake the other, see [Wakes]. [minute] of the day on the clock of the one who sleeps, [start] the day since 1970, [voice] the message
  * with the recording for the morning. The newest version ([at]) wins.
