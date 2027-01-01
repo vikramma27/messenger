@@ -73,6 +73,18 @@ class AtlasAppTest {
         wheel().performTouchInput { swipeRight() }; rule.holds("the thumb goes back in time") { "The map of AD 150" !in rule.words() }
         turnTo(-9_999); rule.see("The map of 3000 BC"); turnTo(1949); rule.see("The map of 1949"); turnTo(2020); rule.holds("no realm of today") { "Realms:" !in rule.words() }
     }
+    @Test fun timeRunsByItselfAndStandsWhenItIsTouched() {
+        open(); rule.tap("Let the time run"); rule.holds("it runs") { "The map of 1010" !in rule.words() && "Let the time stand" in rule.words() }; rule.tap("Another pace"); rule.see("now 2 of 3"); rule.shot("atlas-20-runs")
+        turnTo(1500); rule.see("Let the time run"); rule.see("The map of 1500"); turnTo(3000); rule.tap("Let the time run fast"); rule.holds("from today it begins again") { "BC" in rule.words() }; rule.tap("Let the time stand"); rule.see("Let the time run")
+    }
+    @Test fun meanwhileLeadsToAnotherPlace() {
+        val c = atlas.cards.first { it.year > 900 && atlas.meanwhile(it).size > 2 }; open(AtlasSeed.Moment(c.year, c.lat, c.lon, c.id).text()); rule.see("Meanwhile"); rule.shot("atlas-21-meanwhile"); val n = atlas.meanwhile(c).first(); rule.tap(n.title); rule.see(n.text)
+    }
+    @Test fun theWorldsAreFoundWithoutSearching() {
+        rule.tap("Play"); rule.see("WORLDS TO EXPLORE"); rule.see("Today:"); drawn(); rule.shot("atlas-22-doors"); assertEquals(emptyList<String>(), rule.stumbles())
+        for ((name, sign) in listOf("Gravity" to "Where you left off", "Small garden" to "BEGIN A NEW ONE", "Atlas of history" to "Time wheel")) { rule.runOnUiThread { rule.activity.nav!!.home() }; rule.waitForIdle(); rule.tap("Play"); rule.tap(name); rule.see(sign) }
+        go(Page.Settings("")); rule.tap("Worlds"); rule.see("Atlas of history")
+    }
     @Test fun theMapIsDraggedAndPinched() {
         open(); drawn(); map().performTouchInput { swipe(center, center - Offset(90f, 40f)) }; rule.see("The map of 1010"); map().performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(300f, 0f), center + Offset(40f, 0f), center + Offset(300f, 0f)) }; drawn(); rule.shot("atlas-4-near")
         repeat(4) { map().performTouchInput { pinch(center - Offset(320f, 0f), center - Offset(30f, 0f), center + Offset(320f, 0f), center + Offset(30f, 0f)) } }; drawn(); rule.shot("atlas-5-world"); rule.see("The map of 1010")

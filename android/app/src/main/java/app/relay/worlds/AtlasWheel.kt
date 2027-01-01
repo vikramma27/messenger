@@ -69,19 +69,21 @@ internal fun AtlasWheel(d: AtlasDesk, modifier: Modifier = Modifier, low: Boolea
     val high = (76 * here.fontScale.coerceIn(1f, 1.4f)).dp
     val year: @Composable (Modifier) -> Unit = { m ->
         Row(m.padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            if (onSide != null) IconBtn(R.drawable.ic_chevron_right, "The moment before", Modifier.rotate(180f)) { onSide(false) }
+            if (onSide != null) { IconBtn(R.drawable.ic_chevron_right, "The moment before", Modifier.rotate(180f)) { onSide(false) }
+                IconBtn(if (d.pace > 0) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (d.pace > 0) "Let the time stand" else "Let the time run") { if (d.pace > 0) d.rest() else { onHand(); d.run(1) } } }
             Whole(AtlasTime.words(d.year), Type.number.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), Modifier.weight(1f).semantics { contentDescription = "The year: ${AtlasTime.words(d.year)}" })
-            if (onSide != null) IconBtn(R.drawable.ic_chevron_right, "The next moment") { onSide(true) }
+            if (onSide != null) { IconBtn(R.drawable.ic_speed, if (d.pace == 0) "Let the time run fast" else "Another pace, now ${d.pace} of 3") { onHand(); d.run(if (d.pace == 0) 2 else d.pace % 3 + 1) }
+                IconBtn(R.drawable.ic_chevron_right, "The next moment") { onSide(true) } }
         }
     }
     val spool: @Composable (Modifier) -> Unit = { m ->
         Box(m.height(high).clipToBounds()
-            .draggable(rememberDraggableState { turn(it) }, Orientation.Horizontal, onDragStarted = { d.hold(); onHand() }, onDragStopped = { v ->
+            .draggable(rememberDraggableState { turn(it) }, Orientation.Horizontal, onDragStarted = { d.hold(); d.rest(); onHand() }, onDragStopped = { v ->
                 if (!still && kotlin.math.abs(v) > 80f) { var last = 0f; AnimationState(0f, v).animateDecay(exponentialDecay(0.9f)) { turn(value - last); last = value; if (d.place <= 0f || d.place >= d.end) cancelAnimation() } }
             })
             .clearAndSetSemantics {
                 contentDescription = "Time wheel"; stateDescription = AtlasTime.words(d.year); progressBarRangeInfo = ProgressBarRangeInfo(d.place, 0f..d.end, 0)
-                setProgress { d.hold(); onHand(); d.turn(it); true }
+                setProgress { d.hold(); d.rest(); onHand(); d.turn(it); true }
             }) {
             Canvas(Modifier.fillMaxWidth().height(high)) {
                 val w = size.width; val h = size.height; val r = w * 0.53f; val round = r / dp; val ink = dye.onCloth

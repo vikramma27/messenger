@@ -114,7 +114,7 @@ fun PlayTab() {
         ?: if (t.seats.orEmpty().any { it.bot }) "Against the app" else if (t.seats.orEmpty().size == 1 && t.status != "lobby") "On your own" else "Table"
 
     HomeStage(Spot.PLAY, steady = true) {
-        BoxWithConstraints(Modifier.fillMaxSize()) { val page = maxHeight; val wide = maxWidth > 560.dp; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.fillMaxSize()) { val page = maxHeight; val wide = maxWidth > 560.dp; val scroll = rememberScrollState(); val far = with(androidx.compose.ui.platform.LocalDensity.current) { 900.dp.roundToPx() }; val near by remember(scroll, far) { androidx.compose.runtime.derivedStateOf { scroll.value < far } }; Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = HEM_ROOM, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 val tables = all.values.sortedBy { it.id }
                 // What is shown is only as good as the last word of the service: say when that was, never "no games" when it is unknown.
@@ -136,6 +136,7 @@ fun PlayTab() {
                     if (list.isNotEmpty()) Section(title)
                     list.forEach { t -> TableRow(t, place(t), noteOf(t) ?: if (t.status == "lobby") "${t.seats.orEmpty().size} of ${players(t.maxSeats)}" else if (t.fourWords && (t.atOnce || t.game?.objs("players")?.getOrNull(t.you)?.flag("done") == true)) (if (t.seats.orEmpty().size > 2) "The others play on" else "The other one plays on") else if (t.atOnce) "The others are still guessing" else turnWords(seatNames(t), t.game?.int("turn") ?: -1)) { nav.go(Page.Game(t.id)) } }
                 }
+                Section("Worlds to explore"); app.relay.worlds.WorldDoors(near)
                 if (closed.isNotEmpty()) Section("Closed")
                 closed.forEach { (id, x) ->
                     ClosedRow(x.kind, "Closed or left while this phone was away.") { acts.graph.tables.forget(id) }
@@ -148,8 +149,6 @@ fun PlayTab() {
                 }
                 if (large) Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { gameKinds.forEach { tile(it) } }
                 else Loft(gameKinds, if (wide) 4 else 2, if (tables.isEmpty() && !wide && gameKinds.size <= 4) ((page - 270.dp) / 2).coerceIn(172.dp, 240.dp) else 172.dp) { nav.go(Page.NewGame(it)) }
-                Section("On your own, or to send")
-                app.relay.ui.Card { app.relay.ui.Item("Worlds", "A sky of your own, a small garden, the map of history, and the shapes of sound", app.relay.R.drawable.ic_game) { nav.go(Page.Worlds) } }
                 if (tables.isEmpty() && known) Say("Everybody plays on their own phone and in their own time: without a turn timer nobody is hurried. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
                 val done = tables.filter { it.status == "done" }
                 HeadToHeadSection(done.size)

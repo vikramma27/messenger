@@ -67,6 +67,17 @@ internal fun WorldGate(title: String, note: String, @DrawableRes icon: Int, dye:
     }
 }
 
+/** A small door: the scene, and only its name. */
+@Composable
+internal fun WorldDoor(title: String, dye: Int, modifier: Modifier, t: () -> Float, scene: DrawScope.(SceneKit, Float) -> Unit, onOpen: () -> Unit) = OnBlack {
+    val dp = LocalDensity.current.density; val kit = remember(dp) { SceneKit(dp) }; val low = lerp(Night.vault, Night.dyes[dye].cloth, 0.3f)
+    val shade = remember(dye) { Brush.verticalGradient(0.35f to low.copy(alpha = 0f), 0.75f to low.copy(alpha = 0.86f), 1f to low.copy(alpha = 0.96f)) }
+    Box(modifier.clip(Shape.l).border(1.dp, Night.dyes[dye].solid.copy(alpha = 0.45f), Shape.l).clickable(role = Role.Button, onClickLabel = "Open", onClick = onOpen).heightIn(min = 148.dp), Alignment.BottomStart) {
+        Canvas(Modifier.matchParentSize()) { kit.art.ground(drawContext.canvas.nativeCanvas, size.width, size.height); drawRect(Night.dyes[dye].cloth, alpha = 0.35f); scene(kit, t()); drawRect(shade) }
+        Say(title, Type.titleSmall, Modifier.padding(start = 10.dp, end = 8.dp, top = 96.dp, bottom = 10.dp), lines = 2)
+    }
+}
+
 /** A star with its planets on their threads. */
 internal fun DrawScope.skyScene(k: SceneKit, t: Float) {
     val c = drawContext.canvas.nativeCanvas; val a = k.art; val dp = a.dp; val x = size.width * 0.5f; val y = 78 * dp; val p = a.line

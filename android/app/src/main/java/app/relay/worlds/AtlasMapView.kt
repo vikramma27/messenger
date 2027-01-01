@@ -101,7 +101,21 @@ internal class AtlasDesk(val kept: AtlasKept, private val scope: CoroutineScope,
     /** What lies over the right side of the map, in pixels: what is looked at stands to the left of it. */
     var aside by mutableFloatStateOf(0f)
     var chosen by mutableStateOf<AtlasCard?>(null)
-    private var flight: Job? = null
+    private var flight: Job? = null; private var running: Job? = null
+    /** So fast time runs by itself: 0 not at all, else 1 to 3. */
+    var pace by mutableStateOf(0); private set
+
+    /** The years go by, until somebody turns the wheel, opens a card or today is reached. From today it begins again. */
+    fun run(at: Int) {
+        running?.cancel(); pace = at.coerceIn(0, PACES.size); if (pace == 0) return
+        chosen = null; val speed = PACES[pace - 1]; if (place >= end - 1f) turn(0f)
+        running = scope.launch {
+            var last = withFrameNanos { it }
+            while (place < end) if (still) { kotlinx.coroutines.delay(900); turn(place + speed) } else withFrameNanos { t -> turn(place + speed * ((t - last) / 1e9f).coerceIn(0f, 0.1f)); last = t }
+            pace = 0
+        }
+    }
+    fun rest() { running?.cancel(); running = null; pace = 0 }
 
     val scale get() = if (wide > 0f) wide / span else 1f
     fun sx(at: Float) = (at - x) * scale + wide / 2
@@ -134,7 +148,7 @@ internal class AtlasDesk(val kept: AtlasKept, private val scope: CoroutineScope,
 
     /** Time and place change in one flight; far ways rise, so that one sees over what one flies. */
     fun fly(year: Int, lon: Float, my: Float, near: Float = min(span, 46f)) {
-        hold(); val toPlace = AtlasTime.place(year.toFloat()).coerceIn(0f, end)
+        hold(); rest(); val toPlace = AtlasTime.place(year.toFloat()).coerceIn(0f, end)
         val p0 = place; val x0 = x; val y0 = y; val s0 = span
         fun there(t: Float) {
             val up = sin(t * Math.PI.toFloat()); val far = min(1f, (abs(lon - x0) + abs(my - y0)) / 90f)
@@ -146,7 +160,8 @@ internal class AtlasDesk(val kept: AtlasKept, private val scope: CoroutineScope,
     }
     fun show(c: AtlasCard) { chosen = c; fly(c.year, c.x, c.y) }
 
-    companion object { /** The closest look, in degrees over the narrower side. */ const val LEAST = 7f }
+    companion object { /** The closest look, in degrees over the narrower side. */ const val LEAST = 7f
+        /** Steps of the wheel in a second. */ private val PACES = floatArrayOf(22f, 55f, 130f) }
 }
 
 /** Of a shape from [from] to [to]: how strong it is at [place], coming and going softly. */

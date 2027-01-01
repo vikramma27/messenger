@@ -59,7 +59,8 @@ internal object AtlasStore {
 
     private fun load(c: Context): AtlasKept {
         fun words(n: String) = c.assets.open("atlas/$n.txt").use { it.readBytes().decodeToString() }
-        val a = Atlas.read(words("cards"), words("realms"), words("routes"))
+        val there = c.assets.list("atlas").orEmpty(); fun maybe(n: String) = if ("$n.txt" in there) words(n) else ""
+        val a = Atlas.read(words("cards"), words("realms"), words("routes"), maybe("journeys"), maybe("lives"))
         return AtlasKept(a, c.assets.open("atlas/land.bin").use { lines(it.readBytes()) }, a.realms.map(::dyed), a.routes.map(::way))
     }
 

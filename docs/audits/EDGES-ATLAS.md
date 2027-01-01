@@ -39,3 +39,7 @@ A map of the world that goes with a wheel of time, cards with the works they wer
 | 320 dp wide with letters twice as large | the same | `AtlasAppTest.looksSmallWithLargeText` |
 | A tablet | the same | `AtlasAppTest.looksOnATablet` |
 | A phone that lies on its side | the card stands beside the map, the same holds | `AtlasAppTest.looksLyingDown` |
+| Time runs by itself and somebody turns the wheel, opens a card or reaches today | it stands at once; from today it begins with the oldest year | `AtlasAppTest.timeRunsByItselfAndStandsWhenItIsTouched` |
+| Nothing is told of other lands at that time | no empty heading | `AtlasTest.meanwhileIsElsewhereAndAtTheSameTime` |
+| A journey names a card that this version does not have | that halt is left out, and fewer than three are no journey | `AtlasTest.aJourneyIsReadAndWhatIsNotHereIsLeftOut` |
+| Somebody looks for the worlds without knowing where they are | they stand on the page for playing, and in the settings | `AtlasAppTest.theWorldsAreFoundWithoutSearching` |

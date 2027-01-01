@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,6 +52,26 @@ fun WorldsPage() {
                 { WorldGate("Shapes of sound", "See a song, a voice or this room", R.drawable.ic_blur_on, 7, it, t, DrawScope::soundScene) { nav.go(Page.Shapes()) } },
             )
             if (two) gates.chunked(2).forEach { pair -> Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(14.dp)) { pair.forEach { it(Modifier.weight(1f).fillMaxHeight()) } } } else gates.forEach { it(Modifier) }
+        }
+    }
+}
+
+/** The doors to the worlds on the page for playing: the atlas large, with the card of this day, and the others beside each other. [moves]: false while they are scrolled away. */
+@Composable
+fun WorldDoors(moves: Boolean) {
+    val nav = LocalNav.current; val t = endless(1f, 90_000, "doors", moves); val kept = rememberAtlas(); val day = remember(kept) { kept?.atlas?.ofDay(java.time.LocalDate.now()) }
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
+        WorldGate("Atlas of history", day?.let { "Today: ${it.title}, ${it.date}" } ?: "Turn the years and watch the map", R.drawable.ic_map, 4, Modifier, t, DrawScope::atlasScene) { nav.go(Page.Atlas()) }
+        if (large) app.relay.ui.Card(out = 0.dp) {
+            app.relay.ui.Item("Gravity", "Throw suns and planets", R.drawable.ic_star) { nav.go(Page.Gravity()) }; app.relay.ui.Line()
+            app.relay.ui.Item("Small garden", "It lives by itself", R.drawable.ic_auto_stories) { nav.go(Page.Garden()) }; app.relay.ui.Line()
+            app.relay.ui.Item("Shapes of sound", "See a song or a voice", R.drawable.ic_blur_on) { nav.go(Page.Shapes()) }
+        } else Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
+            val m = Modifier.weight(1f).fillMaxHeight()
+            WorldDoor("Gravity", 5, m, t, DrawScope::skyScene) { nav.go(Page.Gravity()) }
+            WorldDoor("Small garden", 2, m, t, DrawScope::gardenScene) { nav.go(Page.Garden()) }
+            WorldDoor("Shapes of sound", 7, m, t, DrawScope::soundScene) { nav.go(Page.Shapes()) }
         }
     }
 }

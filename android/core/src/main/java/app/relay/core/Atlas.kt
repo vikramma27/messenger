@@ -77,8 +77,21 @@ class AtlasCard(val id: String, val year: Int, val sure: Int, val kind: Char, va
 /** Where a realm lay from [from] to [to], or a way ran. [points]: longitude and [AtlasMap.y] in turns. */
 class AtlasShape(val card: String, val name: String, val from: Int, val to: Int, val dye: Int, val points: FloatArray)
 
-class Atlas(val cards: List<AtlasCard>, val realms: List<AtlasShape>, val routes: List<AtlasShape>) {
+/** One halt of a journey: the card that lies there, and what is told at it. */
+class AtlasStop(val card: AtlasCard, val told: String)
+/** A told way through history, from halt to halt. */
+class AtlasJourney(val id: String, val title: String, val about: String, val dye: Int, val stops: List<AtlasStop>)
+
+/** [lives]: the first and the last year of those persons for whom both are known, by the card. */
+class Atlas(val cards: List<AtlasCard>, val realms: List<AtlasShape>, val routes: List<AtlasShape>, val journeys: List<AtlasJourney> = emptyList(), val lives: Map<String, IntArray> = emptyMap()) {
     val byId = cards.associateBy { it.id }
+
+    /** What happened elsewhere at about the same time: the nearest of each other region, in the order of the years. */
+    fun meanwhile(c: AtlasCard, most: Int = 4): List<AtlasCard> = cards.filter { it.region != c.region && abs(it.at - c.at) <= NEAR }.groupBy { it.region }.map { (_, all) -> all.minBy { abs(it.at - c.at) } }.sortedBy { abs(it.at - c.at) }.take(most).sortedBy { it.year }
+
+    /** Who lived at the same time as this person, those first who shared the most years. */
+    fun aliveWith(id: String, most: Int = 6): List<AtlasCard> { val me = lives[id] ?: return emptyList()
+        return lives.entries.filter { it.key != id }.mapNotNull { (k, v) -> val both = minOf(me[1], v[1]) - maxOf(me[0], v[0]); byId[k]?.takeIf { both >= 5 }?.let { it to both } }.sortedByDescending { it.second }.take(most).map { it.first } }
     private val asking = cards.filter { it.asks }
 
     /** The card of this day: every card has its turn before one comes again, and each year of days goes through them in another order. */
@@ -110,6 +123,7 @@ class Atlas(val cards: List<AtlasCard>, val realms: List<AtlasShape>, val routes
     }
 
     companion object {
+        /** So far apart, in steps of the wheel, two moments still belong to one time. */ private const val NEAR = 30f
         /** E event, P person, I invention, B building, W writing, R realm, T trade and travel. */
         val KINDS = mapOf('E' to "Event", 'P' to "Person", 'I' to "Invention or discovery", 'B' to "Building", 'W' to "Writing and ideas", 'R' to "Realm", 'T' to "Trade and travel")
         /** The places that can be laid side by side. */
@@ -142,13 +156,22 @@ class Atlas(val cards: List<AtlasCard>, val realms: List<AtlasShape>, val routes
             }
         }
 
-        fun read(cards: String, realms: String, routes: String): Atlas {
+        /** Halts of a journey, in the order they are told. A halt whose card is not here is left out, and a journey of fewer than three is none. */
+        private fun journeys(text: String, byId: Map<String, AtlasCard>): List<AtlasJourney> {
+            val out = ArrayList<AtlasJourney>(); var head: List<String>? = null; val stops = ArrayList<AtlasStop>()
+            fun close() { head?.takeIf { stops.size >= 3 }?.let { out += AtlasJourney(it[0].drop(1), it[1], it[2], it[3].toInt().coerceIn(0, 7), stops.toList()) }; stops.clear() }
+            for (l in text.lineSequence()) { if (l.isEmpty() || l[0] == '#') continue; val p = l.split('|'); if (l[0] == '@') { close(); head = p } else byId[p[0]]?.let { stops += AtlasStop(it, p[1]) } }
+            close(); return out
+        }
+
+        fun read(cards: String, realms: String, routes: String, journeys: String = "", lives: String = ""): Atlas {
             fun rows(s: String) = s.lineSequence().filter { it.isNotEmpty() && it[0] != '#' }.map { it.split('|') }
             fun points(s: String): FloatArray { val p = s.split(' ', ','); return FloatArray(p.size) { val v = p[it].toFloat(); if (it % 2 == 0) v else AtlasMap.y(v) } }
-            return Atlas(
-                rows(cards).map { AtlasCard(it[0], it[1].toInt(), it[2].toInt(), it[3][0], it[4], it[5], it[6].toFloat() + 0f, it[7].toFloat() + 0f, it[8], it[9], listOf(source(it[10]), source(it[11]))) }.sortedBy { it.year }.toList(),
+            val all = rows(cards).map { AtlasCard(it[0], it[1].toInt(), it[2].toInt(), it[3][0], it[4], it[5], it[6].toFloat() + 0f, it[7].toFloat() + 0f, it[8], it[9], listOf(source(it[10]), source(it[11]))) }.sortedBy { it.year }.toList()
+            return Atlas(all,
                 rows(realms).map { AtlasShape(it[0], it[1], it[2].toInt(), it[3].toInt(), it[4].toInt(), points(it[5])) }.toList(),
                 rows(routes).map { AtlasShape(it[0], it[1], it[2].toInt(), it[3].toInt(), 0, points(it[4])) }.toList(),
+                journeys(journeys, all.associateBy { it.id }), rows(lives).associate { it[0] to intArrayOf(it[1].toInt(), it[2].toInt()) },
             )
         }
     }

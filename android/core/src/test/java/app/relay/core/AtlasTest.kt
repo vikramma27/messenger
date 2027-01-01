@@ -41,6 +41,16 @@ class AtlasTest {
         assertEquals("https://en.wikipedia.org/wiki/M%C4%81ori_people", Atlas.source("wp:Māori_people").url); assertEquals("https://openstax.org/books/world-history-volume-2/pages/9-1-x", Atlas.source("ow2:9-1-x").url)
         Atlas.source("tn:7b.12").let { assertEquals("Tamil Nadu schoolbook, class 7", it.name); assertTrue(it.url.endsWith("term-2-2024.pdf#page=12")) }; assertEquals("https://ncert.nic.in/textbook/pdf/lehs201.pdf#page=3", Atlas.source("nc:lehs201.3").url); Atlas.source("A place~https://example.org/a:b").let { assertEquals("A place", it.name); assertEquals("https://example.org/a:b", it.url) }
     }
+    @Test fun meanwhileIsElsewhereAndAtTheSameTime() {
+        atlas.cards.forEach { c -> val near = atlas.meanwhile(c); assertTrue(c.id, near.size <= 4 && near.none { it.region == c.region } && near.map { it.region }.distinct().size == near.size && near.all { kotlin.math.abs(it.at - c.at) <= 30f }) }
+        assertTrue("most have something to tell", atlas.cards.count { atlas.meanwhile(it).isNotEmpty() } > atlas.cards.size * 8 / 10)
+    }
+    @Test fun aJourneyIsReadAndWhatIsNotHereIsLeftOut() {
+        val (x, y, z) = atlas.cards.take(3).map { it.id }; val two = atlas.cards.filter { it.kind == 'P' }.take(3).map { it.id }; fun f(n: String) = listOf("../app", "app", "android/app").map { File("$it/src/main/assets/atlas/$n.txt") }.first { it.exists() }.readText()
+        val a = Atlas.read(f("cards"), f("realms"), f("routes"), "# words\n@one|First|About it|9\n$x|a\nnot-here|b\n$y|c\n$z|d\n@two|Too short|x|1\n$x|a", "${two[0]}|100|160\n${two[1]}|150|200\n${two[2]}|158|190")
+        assertEquals(listOf("one"), a.journeys.map { it.id }); assertEquals(listOf("a", "c", "d"), a.journeys[0].stops.map { it.told }); assertEquals(7, a.journeys[0].dye)
+        assertEquals("two years are too few", listOf(two[1]), a.aliveWith(two[0]).map { it.id }); assertEquals(listOf(two[2], two[0]), a.aliveWith(two[1]).map { it.id }); assertTrue(a.aliveWith("nobody").isEmpty())
+    }
     @Test fun everyCardHasItsDay() {
         val n = atlas.cards.size; val day = LocalDate.ofEpochDay(20_818L / n * n); assertEquals("each once before one comes again", n, (0L until n).map { atlas.ofDay(day.plusDays(it))!!.id }.toSet().size)
         assertEquals("the same on every phone", atlas.ofDay(day)!!.id, atlas.ofDay(day)!!.id); assertNull(Atlas(emptyList(), emptyList(), emptyList()).ofDay(day)); assertNotNull("before 1970", atlas.ofDay(LocalDate.of(1960, 1, 1)))

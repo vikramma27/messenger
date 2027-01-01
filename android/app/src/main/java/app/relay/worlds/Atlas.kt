@@ -137,7 +137,7 @@ private fun AtlasOpen(k: AtlasKept, seed: AtlasSeed?, sent: Boolean, chat: Strin
                 val panel = Modifier.align(if (lying) Alignment.CenterEnd else Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(10.dp).widthIn(max = if (lying) 380.dp else 560.dp).heightIn(max = most)
                     .onSizeChanged { d.covered = if (lying) 0f else it.height + rim; d.aside = if (lying) it.width + rim else 0f }
                 val c = d.chosen
-                if (way == AtlasMode.GUESS) AtlasGuess(d, round, chat, panel, onNext = { d.chosen = null; round.next() }) else if (c != null) AtlasPanel(c, panel, { d.chosen = null }, { sending = true }) else LaunchedEffect(Unit) { d.covered = 0f; d.aside = 0f }
+                if (way == AtlasMode.GUESS) AtlasGuess(d, round, chat, panel, onNext = { d.chosen = null; round.next() }) else if (c != null) AtlasPanel(c, panel, { d.chosen = null }, { sending = true }, k.atlas) { d.show(it) } else LaunchedEffect(Unit) { d.covered = 0f; d.aside = 0f }
             }
         }
         AtlasWheel(d, Modifier.navigationBarsPadding(), low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480, onHand = { if (way == AtlasMode.MAP) d.chosen = null }, onSide = if (way == AtlasMode.GUESS && !round.open) null else { later -> side(later) })
@@ -166,7 +166,8 @@ private fun Modifier.atSize(n: Int) = size(n.dp)
 
 /** A card, opened in its place: it hangs from its knot over the lower part of the map. */
 @Composable
-internal fun AtlasPanel(c: AtlasCard, modifier: Modifier, onClose: () -> Unit, onSend: () -> Unit) {
+internal fun AtlasPanel(c: AtlasCard, modifier: Modifier, onClose: () -> Unit, onSend: () -> Unit, all: Atlas, onOpen: (AtlasCard) -> Unit) {
+    val near = remember(c) { all.meanwhile(c) }; val alive = remember(c) { all.aliveWith(c.id) }
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f; val scroll = remember(c) { androidx.compose.foundation.ScrollState(0) }
     Column(modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -174,10 +175,20 @@ internal fun AtlasPanel(c: AtlasCard, modifier: Modifier, onClose: () -> Unit, o
             IconBtn(R.drawable.ic_share, "Send this card", onClick = onSend); IconBtn(R.drawable.ic_close, "Close the card", onClick = onClose)
         }
         Column(Modifier.verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
-            Say(c.title, if (large) Type.titleSmall else Type.title, Modifier.semantics { heading() }); if (large) Say(c.place, Type.labelSmall, color = Ui.c.text2); Say(c.text, Type.body); AtlasSources(c)
+            Say(c.title, if (large) Type.titleSmall else Type.title, Modifier.semantics { heading() }); if (large) Say(c.place, Type.labelSmall, color = Ui.c.text2); Say(c.text, Type.body)
+            if (near.isNotEmpty()) { Say("Meanwhile", Type.titleSmall, Modifier.padding(top = 6.dp).semantics { heading() }); near.forEach { n -> AtlasNear(n, Atlas.SHORT[n.region].orEmpty()) { onOpen(n) } } }
+            if (alive.isNotEmpty()) { Say("Who lived at the same time", Type.titleSmall, Modifier.padding(top = 6.dp).semantics { heading() }); alive.forEach { n -> AtlasNear(n, all.lives[n.id]!!.let { "${AtlasTime.words(it[0])} to ${AtlasTime.words(it[1])}" }) { onOpen(n) } } }
+            AtlasSources(c)
         }
     }
 }
+
+/** Another moment that belongs to this one, as one line. */
+@Composable
+private fun AtlasNear(c: AtlasCard, note: String, onOpen: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clip(Shape.s).background(Ui.c.bg).clickable(onClickLabel = "Go there", onClick = onOpen).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        AtlasKnot(c.kind, 22); Column(Modifier.weight(1f)) { Say(c.title, Type.label); Say("$note · ${c.date}", Type.caption, color = Ui.c.text2) }
+    }
 
 @Composable
 internal fun AtlasSources(c: AtlasCard) {
