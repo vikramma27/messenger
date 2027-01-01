@@ -214,6 +214,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
                     // The recording that plays, from Android's media controls; that of a hidden chat behind the lock.
                     "recording" -> acts.engine.tx { recording(t[1])?.let { it to (chat(it.chat)?.locked == true) } }?.let { (r, locked) -> nav.home(); if (!locked) nav.go(Page.Recorded(r.id)) else host.confirm("Open a hidden chat") { nav.go(Page.Recorded(r.id)) } } ?: nav.home()
                     "play" -> { nav.home(); nav.tab = Spot.PLAY }
+                    "atlas" -> { nav.home(); nav.go(Page.Atlas()) }
                     "backup" -> { nav.home(); nav.go(Page.Backup) }
                     "update" -> { nav.home(); nav.go(Page.Settings("update")) }
                     "storage" -> { nav.home(); nav.go(Page.Settings("storage")) }

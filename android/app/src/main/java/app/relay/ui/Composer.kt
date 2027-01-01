@@ -885,6 +885,7 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
             Way("List", R.drawable.ic_checklist) { part = "list" },
             Way("Game", R.drawable.ic_game) { part = "game" },
             Way("Countdown", R.drawable.ic_schedule) { onClose(); nav.go(Page.NewThread(chat)) },
+            Way("Worlds", R.drawable.ic_map) { onClose(); nav.go(Page.Worlds) },
         )
         Say("Send something", Type.headline, Modifier.padding(horizontal = 20.dp).semantics { heading() })
         // Beads on three strings. A string answers when one of its beads is touched.

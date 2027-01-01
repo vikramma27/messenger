@@ -203,6 +203,7 @@ internal fun AtlasPanel(c: AtlasCard, modifier: Modifier, onClose: () -> Unit, o
             IconBtn(R.drawable.ic_share, "Send this card", onClick = onSend); IconBtn(R.drawable.ic_close, "Close the card", onClick = onClose)
         }
         Column(Modifier.verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
+            if (!large) AtlasScene(c, Modifier.clip(Shape.m))
             Say(c.title, if (large) Type.titleSmall else Type.title, Modifier.semantics { heading() }); if (large) Say(c.place, Type.labelSmall, color = Ui.c.text2); Say(c.text, Type.body)
             if (near.isNotEmpty()) { Say("Meanwhile", Type.titleSmall, Modifier.padding(top = 6.dp).semantics { heading() }); near.forEach { n -> AtlasNear(n, Atlas.SHORT[n.region].orEmpty()) { onOpen(n) } } }
             if (alive.isNotEmpty()) { Say("Who lived at the same time", Type.titleSmall, Modifier.padding(top = 6.dp).semantics { heading() }); alive.forEach { n -> AtlasNear(n, all.lives[n.id]!!.let { "${AtlasTime.words(it[0])} to ${AtlasTime.words(it[1])}" }) { onOpen(n) } } }

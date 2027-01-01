@@ -290,7 +290,7 @@ class Notifier(private val graph: Graph) {
     /** Android's launcher and share sheet forget chats that are hidden, blocked or gone. */
     private suspend fun forget(e: Engine, all: List<Seen>) = runCatching {
         val me = e.me.value?.id
-        val keep = all.filter { !it.hidden }.map { it.id }.toSet() + if (all.any { it.hidden && it.id == me }) emptySet() else setOf(NOTE)
+        val keep = all.filter { !it.hidden }.map { it.id }.toSet() + (if (all.any { it.hidden && it.id == me }) emptySet<String>() else setOf(NOTE)) + ATLAS
         offering.withLock { // one that is being offered right now is there afterwards, and goes too
             val gone = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).map { it.id }.filter { it !in keep }
             if (gone.isNotEmpty()) { ShortcutManagerCompat.removeDynamicShortcuts(app, gone); ShortcutManagerCompat.removeLongLivedShortcuts(app, gone) }
@@ -341,6 +341,7 @@ class Notifier(private val graph: Graph) {
         offering.withLock {
             val me = e.me.value?.id
             if (me != null && e.tx { chat(me)?.locked } != true && ShortcutManagerCompat.getDynamicShortcuts(app).none { it.id == NOTE }) ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, NOTE).setShortLabel("New note").setLongLabel("New note to self").setIntent(intent("note")).setIcon(IconCompat.createWithBitmap(patch())).setRank(0).build())
+            if (me != null && ShortcutManagerCompat.getDynamicShortcuts(app).none { it.id == ATLAS }) ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, ATLAS).setShortLabel("Atlas of history").setIntent(intent("atlas")).setIcon(IconCompat.createWithResource(app, R.drawable.ic_map)).setRank(1).build())
         }
     }
 
@@ -936,6 +937,7 @@ class Notifier(private val graph: Graph) {
         fun length(ms: Long): String { val t = (ms + 500) / 1000; return "${t / 60}:${(t % 60).toString().padStart(2, '0')}" }
         /** The way to a new note from the app's sign. */
         const val NOTE = "note"
+        private const val ATLAS = "atlas"
         /** Category of the chats in Android's share sheet, as in res/xml/shortcuts.xml. */
         const val SHARE = "app.relay.SHARE"
         private const val CHAT = "chat."

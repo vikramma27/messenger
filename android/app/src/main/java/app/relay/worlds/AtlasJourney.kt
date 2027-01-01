@@ -90,6 +90,7 @@ internal fun AtlasJourneyPanel(d: AtlasDesk, j: AtlasJourney, at: Int, modifier:
             IconBtn(if (aloud) R.drawable.ic_volume_up else R.drawable.ic_volume_off, if (aloud) "Do not read it out" else "Read it out") { aloud = !aloud; if (!aloud) mouth.stop() }; IconBtn(R.drawable.ic_close, "End the journey", onClick = onClose)
         }
         Column(Modifier.weight(1f, false).verticalScroll(scroll).padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(6.dp)) {
+            if (!large) AtlasScene(s.card, Modifier.clip(Shape.m))
             Say(s.card.title, if (large) Type.titleSmall else Type.title, Modifier.semantics { heading() }); Say("${s.card.date} · ${s.card.place}", Type.labelSmall, color = Ui.c.text2); Say(s.told, Type.body)
             if (last) Say("This is the end of the thread.", Type.label, color = Ui.c.text2)
         }

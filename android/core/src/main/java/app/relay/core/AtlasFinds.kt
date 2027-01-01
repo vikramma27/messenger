@@ -55,7 +55,9 @@ class AtlasFinds private constructor(val size: Int, private val years: ShortArra
         fun read(packed: ByteArray): AtlasFinds {
             val head = ByteBuffer.wrap(packed); require(head.int == 0x464E4431) { "atlas_finds" }; val long = head.int; require(long in 4..40_000_000) { "atlas_finds" }
             val body = ByteArray(long); InflaterInputStream(packed.inputStream(8, packed.size - 8)).use { s -> var n = 0; while (n < long) { val k = s.read(body, n, long - n); require(k > 0) { "atlas_finds" }; n += k } }
-            val b = ByteBuffer.wrap(body); val n = b.int; fun shorts() = ShortArray(n) { b.short }; fun bytes() = ByteArray(n).also { b.get(it) }
+            val b = ByteBuffer.wrap(body); val n = b.int
+            fun shorts() = ShortArray(n) { b.short }
+            fun bytes() = ByteArray(n).also { b.get(it) }
             val years = shorts(); val kinds = bytes(); val sure = bytes(); val lat = FloatArray(n) { b.short / 300f }; val lon = FloatArray(n) { b.short / 180f }; val ends = shorts(); val known = bytes(); val ids = IntArray(n) { b.int }
             val words = String(body, b.position(), long - b.position(), Charsets.UTF_8); val starts = IntArray(n); var at = 0
             for (i in 1 until n) { at = words.indexOf('\n', at) + 1; require(at > 0) { "atlas_finds" }; starts[i] = at }

@@ -195,6 +195,7 @@ class NotesPageTest {
 
     @Test fun aLongPressOnTheAppsSignLeadsToANewNote() {
         rule.holds("the way is offered") { ShortcutManagerCompat.getDynamicShortcuts(bench).any { it.id == "note" && it.shortLabel == "New note" } }
+        rule.holds("the atlas too") { ShortcutManagerCompat.getDynamicShortcuts(bench).any { it.id == "atlas" && it.intent.data?.schemeSpecificPart == "atlas" } }
         val way = ShortcutManagerCompat.getDynamicShortcuts(bench).first { it.id == "note" }
         rule.arrives(Intent(way.intent)); rule.see("A cloth only you can see")
         rule.holds("ready to write") { rule.onAllNodes(hasContentDescription("Message")).fetchSemanticsNodes(false).any { it.config.getOrNull(SemanticsProperties.Focused) == true } }

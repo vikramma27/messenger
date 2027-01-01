@@ -105,7 +105,7 @@ class TourTest {
         rule.shot("10-talk")
         rule.tap("Attach")
         rule.see("Send something")
-        listOf("Gallery", "Camera", "Document", "Location", "Contact", "Audio", "Poll", "Event", "Sticker", "Drawing", "List", "Game").forEach { rule.see(it) }
+        listOf("Gallery", "Camera", "Document", "Location", "Contact", "Audio", "Poll", "Event", "Sticker", "Drawing", "List", "Game", "Worlds").forEach { rule.see(it) }
         rule.shot("12-attach")
         rule.tap("Game")
         rule.see("Homeward")
