@@ -340,18 +340,20 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     var wish by remember(t.id) { mutableIntStateOf(-1) } // the second cloth, touched while the first is still on its way
     val grip = remember { Animatable(1f) }
     val away = sent >= 0 && sentRev == t.rev
+    /** The table already shows my first cloth open, only the answer to the touch itself is not in: the second one is kept until then. */
+    val between = busy && !away && sent >= 0 && newest.str("phase") == "two"
     /** A hand may take a cloth: it is my turn by the newest word, that word is on the screen, and nothing that hides the tray is moving. */
     fun mayTouch() = legal.isNotEmpty() && dealt && reel.current && (!reel.playing || reel.ms == REST || reel.ms >= plan.free)
     val past by remember(plan) { derivedStateOf { reel.ms == REST || reel.ms >= plan.free } }
     /** What a screen reader is offered: only what would be done at once. */
     val offered = legal.isNotEmpty() && dealt && reel.current && (!reel.playing || past) && !busy && !away
-    fun can(i: Int) = i in legal && mayTouch() && (!busy && !away || away && i != sent && wish < 0 && newest.str("phase") == "one")
+    fun can(i: Int) = i in legal && mayTouch() && (!busy && !away || between && wish < 0 || away && i != sent && wish < 0 && newest.str("phase") == "one")
     fun hand(i: Int) { sent = i; sentRev = t.rev; send(action("turn") { put("cell", i) }) }
     fun choose(i: Int): Boolean {
         if (!can(i)) return false
         tap.play(Tap.PICK)
         if (reel.playing && (plan.landAt >= 0 || plan.foldAt >= 0)) reel.skip() // what is behind me is over
-        if (away) wish = i else hand(i)
+        if (away || between) wish = i else hand(i)
         return true
     }
     LaunchedEffect(t.rev, busy, sent, sentRev) {
@@ -361,6 +363,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         wish = -1
         if (w >= 0 && w in legal && newest.str("phase") == "two") hand(w)
     }
+    LaunchedEffect(wish, between) { if (wish >= 0 && between) { delay(1500); wish = -1 } } // no answer, no connection: nobody waits for that cloth any more
     var tray by remember { mutableStateOf<Tray?>(null) }
     // A finger may lie on the glass while the table goes on: what it may do is asked again when it is lifted.
     val canNow by rememberUpdatedState<(Int) -> Boolean>({ can(it) })
