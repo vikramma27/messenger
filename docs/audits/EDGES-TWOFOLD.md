@@ -55,6 +55,7 @@ the service, so those cases come first; then the hand, what is seen and said, th
 | Each of the cloths on a small phone | a touch in its middle turns it and no other | `TwofoldTest.aTouchTurnsThatCloth` |
 | The finger slides on before it is lifted, or off the tray | the cloth under it when it lets go; off the tray none | `TwofoldTest.slidingChoosesWhereItIsLetGo` |
 | The second cloth is touched while the first is still on its way | it goes as soon as the first is answered; a third touch is not remembered | `TwofoldTest.aSecondQuickTouchWaitsForTheFirst` |
+| The table already shows the first cloth open, but the answer to that touch is still on its way, and the second cloth is touched | it was lost without a word; now it goes with the answer, unless that takes longer than a second and a half | `TwofoldTest.aTouchBetweenTheWordAndTheAnswerIsNotLost`, `TwofoldTest.aTouchIsNotKeptForLong` |
 | The service refuses, or no answer comes | the lifted cloth lies down again and can be touched again | `TwofoldTest.aRefusedTouchFreezesNothing` |
 | Touched while there is no connection | nothing is sent, and nothing later | `TwofoldTest.aBusyTableTakesNothing`, `TwofoldTableTest.aClothDuringALostConnection` |
 | The turn ends under the finger | asked again when it is lifted: nothing is sent for another's turn | `TwofoldTest.theTurnEndsUnderTheFinger` |

@@ -488,6 +488,33 @@ class TwofoldTest {
         assertEquals("then the second", listOf(act(4), act(9)), sent)
     }
 
+    /** The word that the first cloth lies open can come before the answer to the touch itself: a second touch between the two is not lost. */
+    @Test fun aTouchBetweenTheWordAndTheAnswerIsNotLost() {
+        rule.mainClock.autoAdvance = false
+        moving(); rule.setContent { Page(false) }
+        shown = Trays.table(1, seen = setOf(3), tries = listOf(1, 1)); pass(300)
+        press(4); pass()
+        busy = true; pass()
+        shown = Trays.table(2, open = listOf(4), events = listOf(Trays.turn(0, 4, 20)), tries = listOf(1, 1)); pass(900)
+        press(9); pass()
+        assertEquals("only the first has gone", listOf(act(4)), sent)
+        busy = false; repeat(3) { pass() }
+        assertEquals("then the second", listOf(act(4), act(9)), sent)
+    }
+
+    /** The same, but the connection breaks there: what was touched long ago is not turned when it is back. */
+    @Test fun aTouchIsNotKeptForLong() {
+        rule.mainClock.autoAdvance = false
+        moving(); rule.setContent { Page(false) }
+        shown = Trays.table(1, seen = setOf(3), tries = listOf(1, 1)); pass(300)
+        press(4); pass()
+        busy = true; pass()
+        shown = Trays.table(2, open = listOf(4), events = listOf(Trays.turn(0, 4, 20)), tries = listOf(1, 1)); pass(900)
+        press(9); pass(3000)
+        busy = false; repeat(3) { pass() }
+        assertEquals("only the first has gone", listOf(act(4)), sent)
+    }
+
     /** The service refuses, or the connection breaks: the cloth lies down again and can be touched again. */
     @Test fun aRefusedTouchFreezesNothing() {
         rule.mainClock.autoAdvance = false

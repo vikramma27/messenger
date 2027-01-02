@@ -266,7 +266,7 @@ def bring(p, name):
     see(name, 1, True)
 def table(kind, seconds):
     """A opens a table with a timer for B; both sit and see it."""
-    play(A); down(kind, exact=True); tap(kind, exact=True); time.sleep(1); tap('Contact', exact=True); time.sleep(2); bring(A, 'No timer'); at(find('No timer', exact=True)[3]); time.sleep(1.2)
+    play(A); bring(A, kind); tap(kind, exact=True); time.sleep(1); tap('Contact', exact=True); time.sleep(2); bring(A, 'No timer'); at(find('No timer', exact=True)[3]); time.sleep(1.2)
     bring(A, f'{seconds} s'); tap(f'{seconds} s', exact=True); time.sleep(1.2); shot(f'live-{kind}-timer'); print('A:', [w for w in words() if 'seconds' in w])
     home(B); tap('Local User', exact=True); time.sleep(1.5); tap('Join', exact=True); time.sleep(2); bring(B, f'{seconds} seconds a turn'); shot(f'live-{kind}-both'); front(A) # side by side both are at the table: nothing to wait for
     for _ in range(4):

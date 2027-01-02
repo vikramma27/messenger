@@ -158,7 +158,8 @@ def away(name):
     ring(name); b = there('Answer', 10); assert b, 'it does not come down'
     w = int(sh('wm size').split()[-1].split('x')[0]); sh(f'input swipe {w // 2} {b[1] - 40} {w // 2} 5 120'); time.sleep(1.5); assert rings(), 'pushed up, it is lost or answered'; shot('own-pushed-up')
     panel(); b = there('Decline', 12); shot('own-pushed-up-panel'); assert b, 'not in the panel'; aside(b); assert rings(), 'pushed aside, it is lost'; shot('own-pushed-aside')
-    panel(False); panel(); press('Answer', talks, name)
+    # It rings for forty seconds, and a slow virtual phone has used them up by now: answered is a call of its own.
+    panel(False); panel(); assert there('Answer', 12) or not rings(), 'its button is gone'; until('it rang out', gone, 60); drawn('Answer', talks)(name)
 def held(name):
     """The running call: it stays in the panel when it is pushed aside, counts, and is ended from there."""
     ring(name); panel()
