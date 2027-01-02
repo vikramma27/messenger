@@ -93,6 +93,22 @@ class ToldAppTest {
         rule.tap("In 10 minutes"); waitFor("put off") { theirs(id)?.state == Answer.LATER && e.dao.nudge(id)!!.snooze > System.currentTimeMillis() }; assertNull("its note goes", note(Rings.tag(id)))
     }
 
+    /** The owner's rule: only reminders and wake-ups report back. A message, a voice message and a photo that are wiped away tell nobody anything. */
+    @Test fun anOrdinaryNoteWipedAwayTellsNobody() {
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); val me = bench.phone.id
+        fun came(n: Int) = waitFor("$n are noted") { b.text(me).count { it.mine && it.state >= 2 } == n && note(b.id) != null }
+        fun wiped(n: Int) {
+            came(n); val before = b.text(me).map { it.guid to it.state }
+            notes.activeNotifications.forEach { assertNull("nothing is asked of Android for ${it.tag}", it.notification.deleteIntent) }
+            notes.cancelAll(); shadowOf(Looper.getMainLooper()).idle(); rule.work { e.kick(); kotlinx.coroutines.delay(700) }
+            assertEquals("the ticks stay as they were", before, b.text(me).map { it.guid to it.state })
+            assertTrue("no news there", runBlocking { b.e.tx { nudgesOf(me) } }.isEmpty())
+        }
+        rule.work { b.e.chats.send(me, "Lunch at one?") }; wiped(1)
+        rule.work { b.e.chats.send(me, "", listOf(b.e.media.prepare(app.relay.core.FileKind.VOICE, "audio/ogg", millis = 9_000, wave = "adgkmpsv") { it.write(ByteArray(3_000)) })) }; wiped(2)
+        rule.work { b.e.chats.send(me, "", listOf(b.e.media.prepare(app.relay.core.FileKind.IMAGE, "image/jpeg") { it.write(ByteArray(4_000) { i -> (i * 7).toByte() }) })) }; wiped(3)
+    }
+
     /** On the phone of the one who set it: each word as a note, the newest in the place of the one before, and a way to ring once more. */
     @Test fun theNewsAndOnceMore() {
         val id = soon(bench.phone, b); does(id, Answer.RANG); does(id, Answer.WIPED); waitFor("told") { title(id) == "Host wiped your reminder away" }

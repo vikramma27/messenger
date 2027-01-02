@@ -20,3 +20,4 @@
 | Several words about one reminder | one notification; the newest takes the place, and reading the page takes it away | `ToldAppTest.theNewsAndOnceMore` |
 | A wake-up is wiped away while it rings | it goes on ringing, and the other one hears it | `ToldTest.aWakeUpTellsEachStep`, `ToldAppTest.aWakeUpInWords` |
 | A wake-up without "call if nobody answers", and the phone is off | told all the same, without offering a call | `ToldTest.aSilentPhoneIsToldWithoutTheCallToo` |
+| A message, a voice message or a photo is wiped away, one by one or with "Clear all" | nobody is told anything; the ticks stay as they were | `ToldAppTest.anOrdinaryNoteWipedAwayTellsNobody`; the check `wiped-away-is-private` |
